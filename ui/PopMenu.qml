@@ -1,7 +1,7 @@
 import QtQuick
 
 // One menu for the companion and for threads.
-// Entries: { label, icon, hint, checked, disabled, danger, run, page } or { choices, label, icon } or "-".
+// Entries: { label, icon, hint, checked, disabled, run, page } or { choices, label, icon } or "-".
 Item {
     id: root
 
@@ -164,7 +164,7 @@ Item {
             x: 9
             anchors.verticalCenter: parent.verticalCenter
             name: item.entry.icon ?? ""
-            color: item.entry.danger ? Theme.failed : item.enabled_ ? Theme.textDim : Theme.textFaint
+            color: item.enabled_ ? Theme.textDim : Theme.textFaint
             opacity: item.enabled_ ? 1 : 0.5
         }
         Label {
@@ -172,7 +172,7 @@ Item {
             height: parent.height
             width: parent.width - 35 - (tail.visible ? tail.width + 14 : 8)
             text: item.entry.label
-            color: item.entry.danger ? Theme.failed : item.enabled_ ? Theme.text : Theme.textFaint
+            color: item.enabled_ ? Theme.text : Theme.textFaint
         }
         Row {
             id: tail

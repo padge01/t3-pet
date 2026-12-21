@@ -21,6 +21,16 @@ Card {
             settled: "Settled",
             snoozed: "Snoozed"
         })
+    readonly property var helperVerbs: ({
+            thinking: "Thinking",
+            command: "Running",
+            editing: "Editing",
+            searching: "Looking",
+            writing: "Writing",
+            delegating: "Directing",
+            waiting: "Waiting",
+            asking: "Asking you"
+        })
 
     // Rows are addressed by key, so a changing status never rebuilds the list under your pointer.
     readonly property var keys: {
@@ -246,16 +256,6 @@ Card {
                     readonly property string parentId: cell.key.slice(cell.key.indexOf("|") + 1)
                     readonly property var helper: PetState.helpersById[helperId] ?? null
                     readonly property var role: PetState.cast.find(c => c.id === helperId) ?? null
-                    readonly property var words: ({
-                            thinking: "Thinking",
-                            command: "Running",
-                            editing: "Editing",
-                            searching: "Looking",
-                            writing: "Writing",
-                            delegating: "Directing",
-                            waiting: "Waiting",
-                            asking: "Asking you"
-                        })
 
                     Rectangle {
                         anchors.fill: parent
@@ -306,7 +306,7 @@ Card {
                         anchors.right: parent.right
                         anchors.rightMargin: 16
                         height: parent.height
-                        text: helperItem.words[helperItem.helper?.activity] ?? ""
+                        text: root.helperVerbs[helperItem.helper?.activity] ?? ""
                         color: helperItem.helper?.activity === "asking" ? Theme.needs : Theme.textFaint
                         size: 12
                     }

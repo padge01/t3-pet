@@ -207,87 +207,32 @@ PanelWindow {
     function rowMenu(row: var): var {
         const id = row.threadId;
         const change = (action, argument) => () => PetState.change(action, [id], argument || "");
-        const items = [
-            {
-                label: row.helper ? "Open helper in T3 Code" : "Open in T3 Code",
-                icon: "open",
-                run: () => PetState.open(id)
-            }
-        ];
+        const items = [{ label: row.helper ? "Open helper in T3 Code" : "Open in T3 Code", icon: "open", run: () => PetState.open(id) }];
         if (row.helper) {
-            items.push({
-                label: "Open the thread it works for",
-                icon: "speech",
-                run: () => PetState.open(row.parentId)
-            }, {
-                label: "Copy link",
-                icon: "link",
-                run: () => PetState.copyLink(id)
-            });
+            items.push(
+                { label: "Open the thread it works for", icon: "speech", run: () => PetState.open(row.parentId) },
+                { label: "Copy link", icon: "link", run: () => PetState.copyLink(id) }
+            );
             return items;
         }
         if (row.pr)
-            items.push({
-                label: "Open pull request",
-                icon: "pr",
-                hint: row.pr.number ? "#" + row.pr.number : "",
-                run: () => PetState.openUrl(row.pr.url)
-            });
+            items.push({ label: "Open pull request", icon: "pr", hint: row.pr.number ? "#" + row.pr.number : "", run: () => PetState.openUrl(row.pr.url) });
         items.push("-");
         if (row.unread)
-            items.push({
-                label: "Mark as read",
-                icon: "eye",
-                run: change("mark-read")
-            });
+            items.push({ label: "Mark as read", icon: "eye", run: change("mark-read") });
         else if (!row.busy && row.section === "recent")
-            items.push({
-                label: "Mark as unread",
-                icon: "unread",
-                run: change("mark-unread")
-            });
+            items.push({ label: "Mark as unread", icon: "unread", run: change("mark-unread") });
         if (row.settled)
-            items.push({
-                label: "Move back to active",
-                icon: "undo",
-                run: change("unsettle")
-            });
+            items.push({ label: "Move back to active", icon: "undo", run: change("unsettle") });
         else
-            items.push({
-                label: "Settle",
-                icon: "checks",
-                disabled: row.busy || row.need === "approval" || row.need === "input",
-                hint: row.busy ? "still working" : "",
-                run: change("settle")
-            });
+            items.push({ label: "Settle", icon: "checks", disabled: row.busy || row.need === "approval" || row.need === "input", hint: row.busy ? "still working" : "", run: change("settle") });
         if (row.snoozedUntil)
-            items.push({
-                label: "Wake now",
-                icon: "clock",
-                run: change("unsnooze")
-            });
+            items.push({ label: "Wake now", icon: "clock", run: change("unsnooze") });
         else if (!row.settled)
-            items.push({
-                label: "Snooze",
-                icon: "clock",
-                page: snoozeTimes().map(t => ({
-                            label: t.label,
-                            icon: "clock",
-                            hint: t.hint,
-                            run: change("snooze", t.at)
-                        }))
-            });
+            items.push({ label: "Snooze", icon: "clock", page: snoozeTimes().map(t => ({ label: t.label, icon: "clock", hint: t.hint, run: change("snooze", t.at) })) });
         if (!row.settled)
-            items.push({
-                label: row.pinned ? "Unpin" : "Pin",
-                icon: "pin",
-                run: change(row.pinned ? "unpin" : "pin")
-            });
-        items.push("-", {
-            label: "Copy link",
-            icon: "link",
-            run: () => PetState.copyLink(id)
-        });
+            items.push({ label: row.pinned ? "Unpin" : "Pin", icon: "pin", run: change(row.pinned ? "unpin" : "pin") });
+        items.push("-", { label: "Copy link", icon: "link", run: () => PetState.copyLink(id) });
         return items;
     }
 
@@ -295,122 +240,61 @@ PanelWindow {
         const now = new Date();
         const day = (add, hour) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + add, hour);
         const list = [
-            {
-                label: "1 hour",
-                time: new Date(now.getTime() + 3600000)
-            },
-            {
-                label: "3 hours",
-                time: new Date(now.getTime() + 3 * 3600000)
-            }
+            { label: "1 hour", time: new Date(now.getTime() + 3600000) },
+            { label: "3 hours", time: new Date(now.getTime() + 3 * 3600000) }
         ];
         if (now.getHours() < 17)
-            list.push({
-                label: "This evening",
-                time: day(0, 18)
-            });
-        list.push({
-            label: "Tomorrow morning",
-            time: day(1, 9)
-        }, {
-            label: "Next Monday",
-            time: day((8 - now.getDay()) % 7 || 7, 9)
-        });
+            list.push({ label: "This evening", time: day(0, 18) });
+        list.push(
+            { label: "Tomorrow morning", time: day(1, 9) },
+            { label: "Next Monday", time: day((8 - now.getDay()) % 7 || 7, 9) }
+        );
         return list.map(t => ({
-                    label: t.label,
-                    at: t.time.toISOString(),
-                    hint: Qt.formatDateTime(t.time, t.time.getDate() === now.getDate() ? "h:mm ap" : "ddd h ap")
-                }));
+            label: t.label,
+            at: t.time.toISOString(),
+            hint: Qt.formatDateTime(t.time, t.time.getDate() === now.getDate() ? "h:mm ap" : "ddd h ap")
+        }));
     }
+
+    readonly property var petToggles: [
+        ["wander", "Walk around while working", "walk"],
+        ["announce", "Announce finished threads", "speech"],
+        ["pinned", "Keep the list open", "pin"],
+        ["overFullscreen", "Show over full-screen apps", "expand"],
+        ["quiet", "Do not disturb", "moon"]
+    ]
 
     function petMenu(): var {
         const p = PetState.prefs;
-        const flip = name => () => PetState.set({
-                [name]: !p[name]
-            });
+        const choiceRow = (label, icon, key, pairs) => ({
+            label: label,
+            icon: icon,
+            choices: pairs.map(([text, value]) => ({ label: text, on: p[key] === value, run: () => PetState.set({ [key]: value }) }))
+        });
         const items = [
-            {
-                label: "Open T3 Code",
-                icon: "open",
-                run: () => PetState.open("")
-            },
-            {
-                label: "Companion",
-                icon: "smile",
-                hint: PetState.sprite?.name ?? "",
-                run: () => picker.show(menu.atX, menu.atY)
-            },
-            "-",
-            {
-                label: "Style",
-                icon: "brush",
-                choices: [["Battle", "battle"], ["Dungeon", "dungeon"]].map(([label, style]) => ({
-                            label: label,
-                            on: p.style === style,
-                            run: () => PetState.set({
-                                    style: style
-                                })
-                        }))
-            },
-            {
-                label: "Size",
-                icon: "size",
-                choices: [["S", 3], ["M", 4], ["L", 5], ["XL", 7]].map(([label, size]) => ({
-                            label: label,
-                            on: p.size === size,
-                            run: () => PetState.set({
-                                    size: size
-                                })
-                        }))
-            }
+            { label: "Open T3 Code", icon: "open", run: () => PetState.open("") },
+            { label: "Companion", icon: "smile", hint: PetState.sprite?.name ?? "", run: () => picker.show(menu.atX, menu.atY) },
+            "-"
         ];
-        // Only Pokémon come in two styles.
-        if (!PetState.sprite?.battle || !PetState.sprite?.anims)
-            items.splice(items.findIndex(item => item.label === "Style"), 1);
+        if (PetState.sprite?.battle && PetState.sprite?.anims)
+            items.push(choiceRow("Style", "brush", "style", [["Battle", "battle"], ["Dungeon", "dungeon"]]));
+        items.push(choiceRow("Size", "size", "size", [["S", 3], ["M", 4], ["L", 5], ["XL", 7]]));
         if (Quickshell.screens.length > 1)
             items.push({
                 label: "Screen",
                 icon: "monitor",
                 choices: Quickshell.screens.map(s => ({
-                            label: s.name.replace(/^HDMI-A-/, "HDMI ").replace(/^(e?DP)-/, "$1 "),
-                            on: s.name === win.screen.name,
-                            run: () => PetState.set({
-                                    monitor: s.name,
-                                    footX: s.width - 180,
-                                    footY: s.height - 60
-                                })
-                        }))
+                    label: s.name.replace(/^HDMI-A-/, "HDMI ").replace(/^(e?DP)-/, "$1 "),
+                    on: s.name === win.screen.name,
+                    run: () => PetState.set({ monitor: s.name, footX: s.width - 180, footY: s.height - 60 })
+                }))
             });
-        items.push("-", {
-            label: "Walk around while working",
-            icon: "walk",
-            checked: p.wander,
-            run: flip("wander")
-        }, {
-            label: "Announce finished threads",
-            icon: "speech",
-            checked: p.announce,
-            run: flip("announce")
-        }, {
-            label: "Keep the list open",
-            icon: "pin",
-            checked: p.pinned,
-            run: flip("pinned")
-        }, {
-            label: "Show over full-screen apps",
-            icon: "expand",
-            checked: p.overFullscreen,
-            run: flip("overFullscreen")
-        }, {
-            label: "Do not disturb",
-            icon: "moon",
-            checked: p.quiet,
-            run: flip("quiet")
-        }, "-", {
-            label: "Quit",
-            icon: "power",
-            run: () => Qt.quit()
-        });
+        items.push(
+            "-",
+            ...petToggles.map(([key, label, icon]) => ({ label: label, icon: icon, checked: p[key], run: () => PetState.set({ [key]: !p[key] }) })),
+            "-",
+            { label: "Quit", icon: "power", run: () => Qt.quit() }
+        );
         return items;
     }
 

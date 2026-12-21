@@ -428,24 +428,12 @@ Singleton {
 
     // --- Words ---
 
-    function ago(time: double): string {
-        const minutes = Math.floor((now - time) / 60000);
-        if (!time || minutes < 1)
-            return "just now";
-        return span(minutes) + " ago";
-    }
-
-    function lasting(time: double): string {
-        const minutes = Math.floor((now - time) / 60000);
-        return !time || minutes < 1 ? "" : span(minutes);
-    }
-
-    function span(minutes: int): string {
-        if (minutes < 60)
-            return minutes + "m";
-        if (minutes < 60 * 24)
-            return Math.floor(minutes / 60) + "h " + (minutes % 60 ? (minutes % 60) + "m" : "");
-        return Math.floor(minutes / 1440) + "d";
+    function elapsed(time: double, suffix: string, fallback: string): string {
+        const m = Math.floor((now - time) / 60000);
+        if (!time || m < 1)
+            return fallback;
+        const text = m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) + "m" : "") : Math.floor(m / 1440) + "d";
+        return text + suffix;
     }
 
     function describe(row: var): string {
@@ -455,13 +443,13 @@ Singleton {
             return pending[row.threadId];
         const parts = [];
         if (row.section === "needs")
-            parts.push(row.status, ago(row.since));
+            parts.push(row.status, elapsed(row.since, " ago", "just now"));
         else if (row.section === "working")
-            parts.push(row.status, lasting(row.since));
+            parts.push(row.status, elapsed(row.since, "", ""));
         else if (row.section === "snoozed")
             parts.push("Until " + Qt.formatDateTime(new Date(row.snoozedUntil), "ddd h:mm ap"));
         else
-            parts.push((row.section === "settled" ? "Ran " : "Finished ") + ago(row.since));
+            parts.push((row.section === "settled" ? "Ran " : "Finished ") + elapsed(row.since, " ago", "just now"));
         if (row.project && row.project !== "No project")
             parts.push(row.project);
         if (row.context >= 70)
