@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Entry point for everything the pet's interface asks of the system.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { openCompanionFolder, changeThreads, focusT3, openThread, openUrl, threadLink } from "./actions.mjs";
 import { readGif, standing } from "./gif.mjs";
@@ -60,16 +59,11 @@ async function watch() {
   }
 }
 
-/** GIFs found on this computer. They are scaled to stand about as tall as a battle sprite. */
+/** Your own GIFs. They are scaled to stand about as tall as a battle sprite. */
 function customCompanions() {
-  const files = [
-    ["gif:frieren", "Frieren", path.join(os.homedir(), ".config/caelestia/assets/session-frieren.gif")],
-    ["gif:bongocat", "Bongo Cat", "/etc/xdg/quickshell/caelestia/assets/bongocat.gif"],
-    ["gif:kurukuru", "Kuru Kuru", "/etc/xdg/quickshell/caelestia/assets/kurukuru.gif"],
-    ...(fs.existsSync(CUSTOM_DIR) ? fs.readdirSync(CUSTOM_DIR).sort() : [])
-      .filter((file) => /\.gif$/i.test(file))
-      .map((file) => [`file:${file}`, file.replace(/\.gif$/i, "").replace(/[-_]+/g, " "), path.join(CUSTOM_DIR, file)]),
-  ];
+  const files = (fs.existsSync(CUSTOM_DIR) ? fs.readdirSync(CUSTOM_DIR).sort() : [])
+    .filter((file) => /\.gif$/i.test(file))
+    .map((file) => [`file:${file}`, file.replace(/\.gif$/i, "").replace(/[-_]+/g, " "), path.join(CUSTOM_DIR, file)]);
   return files.flatMap(([id, name, file]) => {
     try {
       const gif = readGif(fs.readFileSync(file));
