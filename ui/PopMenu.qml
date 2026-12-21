@@ -1,0 +1,217 @@
+import QtQuick
+
+// One menu for the companion and for threads.
+// Entries: { label, icon, hint, checked, disabled, danger, run, page } or { choices, label, icon } or "-".
+Item {
+    id: root
+
+    property bool open: false
+    property var pages: []
+    property real atX: 0
+    property real atY: 0
+    readonly property var entries: pages.length ? pages[pages.length - 1] : []
+    readonly property bool hovered: hover.hovered
+
+    function show(list: var, x: real, y: real): void {
+        pages = [list];
+        atX = x;
+        atY = y;
+        open = true;
+    }
+
+    function close(): void {
+        open = false;
+    }
+
+    anchors.fill: parent
+    visible: open
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onPressed: root.close()
+    }
+
+    Card {
+        id: card
+        width: 262
+        height: column.height + 12
+        x: Math.max(8, Math.min(root.width - width - 8, root.atX))
+        y: Math.max(8, root.atY + height + 8 > root.height ? Math.min(root.atY, root.height) - height : root.atY)
+
+        HoverHandler {
+            id: hover
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+        }
+
+        Column {
+            id: column
+            x: 5
+            y: 5
+            width: parent.width - 10
+
+            Loader {
+                active: root.pages.length > 1
+                visible: active
+                width: parent.width
+                sourceComponent: Entry {
+                    entry: ({
+                            label: "Back",
+                            icon: "left",
+                            back: true
+                        })
+                }
+            }
+
+            Repeater {
+                model: root.entries
+
+                Loader {
+                    id: slot
+                    required property var modelData
+                    width: column.width
+                    sourceComponent: modelData === "-" ? line : modelData.choices ? choices : entry
+
+                    Component {
+                        id: line
+                        Item {
+                            height: 9
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: 8
+                                width: parent.width - 16
+                                height: 1
+                                color: Theme.line
+                            }
+                        }
+                    }
+                    Component {
+                        id: entry
+                        Entry {
+                            entry: slot.modelData
+                        }
+                    }
+                    Component {
+                        id: choices
+                        Item {
+                            height: 34
+                            Icon {
+                                x: 9
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: slot.modelData.icon
+                            }
+                            Label {
+                                x: 35
+                                height: parent.height
+                                text: slot.modelData.label
+                            }
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 5
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+                                Repeater {
+                                    model: slot.modelData.choices
+                                    Rectangle {
+                                        id: choice
+                                        required property var modelData
+                                        width: Math.max(28, choiceLabel.implicitWidth + 14)
+                                        height: 26
+                                        radius: 6
+                                        color: modelData.on ? Theme.press : choiceArea.containsMouse ? Theme.hover : "transparent"
+                                        Label {
+                                            id: choiceLabel
+                                            anchors.centerIn: parent
+                                            text: choice.modelData.label
+                                            size: 12
+                                            color: choice.modelData.on ? Theme.text : Theme.textDim
+                                            font.weight: choice.modelData.on ? Font.DemiBold : Font.Normal
+                                        }
+                                        MouseArea {
+                                            id: choiceArea
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                choice.modelData.run();
+                                                root.close();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component Entry: Rectangle {
+        id: item
+        required property var entry
+        readonly property bool enabled_: !entry.disabled
+
+        width: column.width
+        height: 32
+        radius: 8
+        color: enabled_ && area.pressed ? Theme.press : enabled_ && area.containsMouse ? Theme.hover : "transparent"
+
+        Icon {
+            x: 9
+            anchors.verticalCenter: parent.verticalCenter
+            name: item.entry.icon ?? ""
+            color: item.entry.danger ? Theme.failed : item.enabled_ ? Theme.textDim : Theme.textFaint
+            opacity: item.enabled_ ? 1 : 0.5
+        }
+        Label {
+            x: 35
+            height: parent.height
+            width: parent.width - 35 - (tail.visible ? tail.width + 14 : 8)
+            text: item.entry.label
+            color: item.entry.danger ? Theme.failed : item.enabled_ ? Theme.text : Theme.textFaint
+        }
+        Row {
+            id: tail
+            anchors.right: parent.right
+            anchors.rightMargin: 9
+            anchors.verticalCenter: parent.verticalCenter
+            visible: (item.entry.hint ?? "") !== "" || item.entry.checked === true || item.entry.page !== undefined
+            spacing: 6
+            Label {
+                visible: (item.entry.hint ?? "") !== ""
+                text: item.entry.hint ?? ""
+                color: Theme.textFaint
+                size: 12
+            }
+            Icon {
+                visible: item.entry.checked === true || item.entry.page !== undefined
+                anchors.verticalCenter: parent.verticalCenter
+                name: item.entry.page !== undefined ? "right" : "check"
+                size: 14
+                color: item.entry.page !== undefined ? Theme.textFaint : Theme.text
+            }
+        }
+        MouseArea {
+            id: area
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: item.enabled_ ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: {
+                if (!item.enabled_)
+                    return;
+                if (item.entry.back) {
+                    root.pages = root.pages.slice(0, -1);
+                } else if (item.entry.page) {
+                    root.pages = [...root.pages, item.entry.page];
+                } else {
+                    item.entry.run();
+                    root.close();
+                }
+            }
+        }
+    }
+}

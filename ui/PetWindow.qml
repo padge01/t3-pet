@@ -1,0 +1,424 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+
+// A see-through layer over one screen. Only the companion and open popups take clicks; the rest falls through.
+PanelWindow {
+    id: win
+
+    color: "transparent"
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+    WlrLayershell.namespace: "t3-pet"
+    WlrLayershell.layer: PetState.prefs.overFullscreen ? WlrLayer.Overlay : WlrLayer.Top
+    // Only the companion search takes typing.
+    WlrLayershell.keyboardFocus: picker.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+
+    readonly property bool modal: companion.dragging || menu.open || picker.open
+    mask: modal ? null : clickable
+
+    Region {
+        id: clickable
+        x: companion.x + companion.groupBox.x
+        y: companion.y + companion.groupBox.y
+        width: companion.groupBox.width
+        height: companion.groupBox.height
+
+        Region {
+            x: companion.x + companion.pillBox.x
+            y: companion.y + companion.pillBox.y
+            width: companion.pillBox.width
+            height: companion.pillBox.height
+        }
+        Region {
+            x: list.x
+            y: list.y
+            width: list.visible ? list.width : 0
+            height: list.visible ? list.height : 0
+        }
+        Region {
+            x: bridge.x
+            y: bridge.y
+            width: bridge.visible ? bridge.width : 0
+            height: bridge.visible ? bridge.height : 0
+        }
+        Region {
+            x: news.x
+            y: news.y
+            width: news.visible ? news.width : 0
+            height: news.visible ? news.height : 0
+        }
+    }
+
+    // --- Where home is ---
+
+    readonly property real edgeX: 24
+    // Where it stands: in your hand, where you last put it, or the bottom right corner.
+    readonly property point home: {
+        const p = PetState.prefs;
+        if (width < 100 || height < 100)
+            return Qt.point(-1, -1);
+        if (PetState.carrying)
+            return Qt.point(PetState.carried.x - screen.x, PetState.carried.y - screen.y);
+        return p.footX < 0 ? clampHome(width - 180, height - 60) : clampHome(p.footX, p.footY);
+    }
+
+    function clampHome(x: real, y: real): point {
+        const top = Math.ceil(-companion.headY) + 10;
+        return Qt.point(Math.round(Math.max(edgeX + 20, Math.min(width - edgeX - 20, x))), Math.round(Math.max(top, Math.min(height - 10, y))));
+    }
+
+    CarryArea {
+        screen: win.screen
+    }
+
+    Companion {
+        id: companion
+        x: win.home.x
+        y: win.home.y
+        screen: win.screen
+        // When it comes over from another screen, the carried one stays in view until this window is up.
+        visible: win.width >= 100 && (!PetState.carrying || PetState.carriedFrom === win.screen.name)
+        density: win.devicePixelRatio
+        leftRoom: win.home.x - win.edgeX - 30
+        rightRoom: win.width - win.home.x - win.edgeX - 30
+        watched: hovered || (list.shown && !PetState.prefs.pinned) || menu.open || picker.open
+
+        onMenuRequested: (x, y) => menu.show(win.petMenu(), x, y)
+        onHelperMenuRequested: (helper, x, y) => menu.show(win.rowMenu(win.helperRow(helper)), x, y)
+    }
+
+    // --- The list ---
+
+    property bool hoverOpen: false
+    readonly property bool wantOpen: companion.hovered || list.hovered || crossing.containsMouse
+
+    onWantOpenChanged: {
+        if (wantOpen) {
+            closing.stop();
+            opening.restart();
+        } else {
+            opening.stop();
+            closing.restart();
+        }
+    }
+    Timer {
+        id: opening
+        interval: 180
+        onTriggered: if (win.wantOpen && !win.modal && !PetState.justLanded)
+            win.hoverOpen = true
+    }
+    Timer {
+        id: closing
+        interval: 320
+        onTriggered: {
+            // A menu opened from a row keeps its list on screen.
+            if (menu.open || picker.open)
+                restart();
+            else if (!win.wantOpen)
+                win.hoverOpen = false;
+        }
+    }
+
+    SessionList {
+        id: list
+        readonly property bool shown: (win.hoverOpen || PetState.prefs.pinned) && !companion.dragging && !picker.open
+        readonly property real headTop: companion.y + companion.headY
+        readonly property real roomAbove: headTop - 60
+        readonly property real roomBelow: win.height - companion.y - 20
+        // Chosen on opening, so the list never jumps to the other side while you read it.
+        property bool below: true
+        function chooseSide(): void {
+            below = roomBelow >= Math.min(560, fullHeight) || roomBelow >= roomAbove;
+        }
+
+        maxHeight: Math.min(560, Math.max(160, below ? roomBelow : roomAbove))
+        x: Math.round(Math.max(10, Math.min(win.width - width - 10, companion.x - width / 2)))
+        y: Math.round(below ? companion.y + 10 : headTop - height - 52)
+        visible: opacity > 0
+        opacity: shown ? 1 : 0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 110
+            }
+        }
+        onShownChanged: {
+            if (shown)
+                chooseSide();
+            else {
+                openShelf = "";
+                expanded = {};
+            }
+        }
+        onRowMenu: (row, x, y) => menu.show(win.rowMenu(row), x, y)
+        onOpened: win.hoverOpen = false
+    }
+
+    // Spans the gap, so moving slowly from the companion to its list never closes it.
+    MouseArea {
+        id: crossing
+        z: -1
+        anchors.fill: bridge
+        enabled: bridge.visible
+        hoverEnabled: true
+        acceptedButtons: Qt.NoButton
+    }
+    Item {
+        id: bridge
+        visible: list.visible && !list.below
+        x: companion.x + companion.hitBox.x
+        y: list.y + list.height
+        width: companion.hitBox.width
+        height: Math.max(0, companion.y + companion.hitBox.y - y)
+    }
+
+    Announcement {
+        id: news
+        blocked: list.shown || win.modal
+        // Past the helpers and badges on the right, or left of the group when the screen ends there.
+        readonly property real rightEdge: companion.x + Math.max(companion.groupBox.x + companion.groupBox.width, companion.pillBox.x + companion.pillBox.width) + 10
+        x: Math.round(rightEdge + width < win.width - 10 ? rightEdge : companion.x + companion.groupBox.x - width - 10)
+        y: Math.round(Math.max(10, companion.y + companion.headY + 14))
+    }
+    Connections {
+        target: PetState
+        function onAnnounce(row: var): void {
+            if (PetState.prefs.announce)
+                news.show(row);
+        }
+    }
+
+    // --- Menus ---
+
+    function helperRow(helper: var): var {
+        const parent = Object.values(PetState.rowsById).find(row => row.helpers.some(h => h.id === helper.id));
+        return {
+            helper: true,
+            threadId: helper.threadId || parent?.threadId || "",
+            parentId: parent?.threadId ?? ""
+        };
+    }
+
+    function rowMenu(row: var): var {
+        const id = row.threadId;
+        const change = (action, argument) => () => PetState.change(action, [id], argument || "");
+        const items = [
+            {
+                label: row.helper ? "Open helper in T3 Code" : "Open in T3 Code",
+                icon: "open",
+                run: () => PetState.open(id)
+            }
+        ];
+        if (row.helper) {
+            items.push({
+                label: "Open the thread it works for",
+                icon: "speech",
+                run: () => PetState.open(row.parentId)
+            }, {
+                label: "Copy link",
+                icon: "link",
+                run: () => PetState.copyLink(id)
+            });
+            return items;
+        }
+        if (row.pr)
+            items.push({
+                label: "Open pull request",
+                icon: "pr",
+                hint: row.pr.number ? "#" + row.pr.number : "",
+                run: () => PetState.openUrl(row.pr.url)
+            });
+        items.push("-");
+        if (row.unread)
+            items.push({
+                label: "Mark as read",
+                icon: "eye",
+                run: change("mark-read")
+            });
+        else if (!row.busy && row.section === "recent")
+            items.push({
+                label: "Mark as unread",
+                icon: "unread",
+                run: change("mark-unread")
+            });
+        if (row.settled)
+            items.push({
+                label: "Move back to active",
+                icon: "undo",
+                run: change("unsettle")
+            });
+        else
+            items.push({
+                label: "Settle",
+                icon: "checks",
+                disabled: row.busy || row.need === "approval" || row.need === "input",
+                hint: row.busy ? "still working" : "",
+                run: change("settle")
+            });
+        if (row.snoozedUntil)
+            items.push({
+                label: "Wake now",
+                icon: "clock",
+                run: change("unsnooze")
+            });
+        else if (!row.settled)
+            items.push({
+                label: "Snooze",
+                icon: "clock",
+                page: snoozeTimes().map(t => ({
+                            label: t.label,
+                            icon: "clock",
+                            hint: t.hint,
+                            run: change("snooze", t.at)
+                        }))
+            });
+        if (!row.settled)
+            items.push({
+                label: row.pinned ? "Unpin" : "Pin",
+                icon: "pin",
+                run: change(row.pinned ? "unpin" : "pin")
+            });
+        items.push("-", {
+            label: "Copy link",
+            icon: "link",
+            run: () => PetState.copyLink(id)
+        });
+        return items;
+    }
+
+    function snoozeTimes(): var {
+        const now = new Date();
+        const day = (add, hour) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + add, hour);
+        const list = [
+            {
+                label: "1 hour",
+                time: new Date(now.getTime() + 3600000)
+            },
+            {
+                label: "3 hours",
+                time: new Date(now.getTime() + 3 * 3600000)
+            }
+        ];
+        if (now.getHours() < 17)
+            list.push({
+                label: "This evening",
+                time: day(0, 18)
+            });
+        list.push({
+            label: "Tomorrow morning",
+            time: day(1, 9)
+        }, {
+            label: "Next Monday",
+            time: day((8 - now.getDay()) % 7 || 7, 9)
+        });
+        return list.map(t => ({
+                    label: t.label,
+                    at: t.time.toISOString(),
+                    hint: Qt.formatDateTime(t.time, t.time.getDate() === now.getDate() ? "h:mm ap" : "ddd h ap")
+                }));
+    }
+
+    function petMenu(): var {
+        const p = PetState.prefs;
+        const flip = name => () => PetState.set({
+                [name]: !p[name]
+            });
+        const items = [
+            {
+                label: "Open T3 Code",
+                icon: "open",
+                run: () => PetState.open("")
+            },
+            {
+                label: "Companion",
+                icon: "smile",
+                hint: PetState.sprite?.name ?? "",
+                run: () => picker.show(menu.atX, menu.atY)
+            },
+            "-",
+            {
+                label: "Style",
+                icon: "brush",
+                choices: [["Battle", "battle"], ["Dungeon", "dungeon"]].map(([label, style]) => ({
+                            label: label,
+                            on: p.style === style,
+                            run: () => PetState.set({
+                                    style: style
+                                })
+                        }))
+            },
+            {
+                label: "Size",
+                icon: "size",
+                choices: [["S", 3], ["M", 4], ["L", 5], ["XL", 7]].map(([label, size]) => ({
+                            label: label,
+                            on: p.size === size,
+                            run: () => PetState.set({
+                                    size: size
+                                })
+                        }))
+            }
+        ];
+        // Only Pokémon come in two styles.
+        if (!PetState.sprite?.battle || !PetState.sprite?.anims)
+            items.splice(items.findIndex(item => item.label === "Style"), 1);
+        if (Quickshell.screens.length > 1)
+            items.push({
+                label: "Screen",
+                icon: "monitor",
+                choices: Quickshell.screens.map(s => ({
+                            label: s.name.replace(/^HDMI-A-/, "HDMI ").replace(/^(e?DP)-/, "$1 "),
+                            on: s.name === win.screen.name,
+                            run: () => PetState.set({
+                                    monitor: s.name,
+                                    footX: s.width - 180,
+                                    footY: s.height - 60
+                                })
+                        }))
+            });
+        items.push("-", {
+            label: "Walk around while working",
+            icon: "walk",
+            checked: p.wander,
+            run: flip("wander")
+        }, {
+            label: "Announce finished threads",
+            icon: "speech",
+            checked: p.announce,
+            run: flip("announce")
+        }, {
+            label: "Keep the list open",
+            icon: "pin",
+            checked: p.pinned,
+            run: flip("pinned")
+        }, {
+            label: "Show over full-screen apps",
+            icon: "expand",
+            checked: p.overFullscreen,
+            run: flip("overFullscreen")
+        }, {
+            label: "Do not disturb",
+            icon: "moon",
+            checked: p.quiet,
+            run: flip("quiet")
+        }, "-", {
+            label: "Quit",
+            icon: "power",
+            run: () => Qt.quit()
+        });
+        return items;
+    }
+
+    PopMenu {
+        id: menu
+    }
+    Picker {
+        id: picker
+        density: win.devicePixelRatio
+    }
+}

@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import { ACTIVITIES, NEED_EMOTE, castHelpers, helperPlan, plan, reaction, resolveAnim, battlePose, battleTime } from "../ui/choreo.mjs";
+
+const emotes = JSON.parse(fs.readFileSync(new URL("../emotes/index.json", import.meta.url)));
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const base = { mood: "idle", need: "", activity: "thinking", wander: true, x: 0, range: 100, watched: false, rand };
+const situations = [
+  ...ACTIVITIES.map((activity) => ({ ...base, mood: "working", activity })),
+  ...Object.keys(NEED_EMOTE).map((need) => ({ ...base, mood: "needs", need })),
+  ...["idle", "unread", "sleep"].map((mood) => ({ ...base, mood })),
+];
+
+test("every plan takes time, stays near home and only uses bubbles that exist", () => {
+  for (const ctx of situations) {
+    for (let i = 0; i < 200; i++) {
+      const steps = plan({ ...ctx, x: (rand() - 0.5) * 200 });
+      assert.ok(steps.length, ctx.mood);
+      for (const step of steps) {
+        if (step.emote) assert.ok(emotes[step.emote], `${step.emote} is drawn`);
+        if ("to" in step) assert.ok(Math.abs(step.to) <= ctx.range);
+        else assert.ok(step.loops > 0 || step.hold > 0, "a step with no length would spin");
+      }
+    }
+  }
+});
+
+test("nothing loops the hop-like idle: every rest holds still for over a second or turns to look", () => {
+  for (const ctx of situations) for (const step of plan(ctx)) if (step.anim === "Idle" && step.loops) assert.ok(step.hold >= 1000, `${ctx.mood} ${step.hold}`);
+});
+
+test("what needs you is always shown, and it never wanders off meanwhile", () => {
+  for (const need of Object.keys(NEED_EMOTE)) {
+    const steps = plan({ ...base, mood: "needs", need });
+    assert.ok(steps.some((s) => s.emote === NEED_EMOTE[need]), need);
+    assert.ok(!steps.some((s) => "to" in s), need);
+  }
+});
+
+test("it stands still while you point at it, and when wandering is off", () => {
+  for (const ctx of situations) {
+    assert.ok(!plan({ ...ctx, watched: true }).some((s) => "to" in s));
+    for (let i = 0; i < 50; i++) assert.ok(!plan({ ...ctx, wander: false }).some((s) => "to" in s));
+  }
+});
+
+test("missing animations fall back to one that exists", () => {
+  assert.equal(resolveAnim({ Idle: 1, Attack: 1 }, "Shoot"), "Attack");
+  assert.equal(resolveAnim({ Idle: 1 }, "Pose"), "Idle");
+  assert.equal(resolveAnim({ Idle: 1 }, "Nonsense"), "Idle");
+});
+
+test("helpers get different Pokémon, never the leader, and keep them", () => {
+  const helpers = ["a", "b", "c", "d"].map((id) => ({ id, activity: "command" }));
+  const ids = ["0001", "0004", "0007", "0025"];
+  const cast = castHelpers(helpers, ids, "0001");
+  assert.equal(cast.length, 3);
+  assert.equal(new Set(cast.map((c) => c.sprite)).size, 3);
+  assert.ok(!cast.some((c) => c.sprite === "0001"));
+  assert.deepEqual(castHelpers(helpers, ids, "0001"), cast);
+  assert.deepEqual(castHelpers(helpers, ["0001"], "0001"), []);
+});
+
+test("reactions and helper plans are playable", () => {
+  for (const name of ["finished", "petted", "dropped", "woke"]) assert.ok(reaction(name, rand).length);
+  for (const activity of ["asking", "waiting", "command"]) assert.ok(helperPlan({ mood: "working", activity, rand }).length);
+});
+
+test("battle moves start and end standing, except the ones that lie down or doze", () => {
+  const standing = { lift: 0, shift: 0, lean: 0, squash: 1, turn: 0, down: 0 };
+  for (const name of ["Idle", "Hop", "Pose", "Nod", "Eat", "Shoot", "Pain", "Float", "Attack"]) {
+    assert.deepEqual(battlePose(name, 0), standing, `${name} start`);
+    assert.deepEqual(battlePose(name, 1), standing, `${name} end`);
+    assert.ok(battleTime(name) > 0);
+  }
+  assert.equal(battlePose("Laying", 1).down, 1);
+  assert.equal(battlePose("Rotate", 1).turn, 2);
+  assert.equal(battlePose("Hop", 0.5).lift, 13);
+});
+
+test("looping battle moves join up", () => {
+  for (const name of ["Walk", "Sleep", "Float"]) assert.deepEqual(battlePose(name, 0), battlePose(name, 1), name);
+});
+
+const cats = JSON.parse(fs.readFileSync(new URL("../pets/index.json", import.meta.url)));
+const catSituations = situations.flatMap((ctx) => ["Sit", "Lie", "Sleep"].map((pose) => ({ ...ctx, kind: "cat", pose })));
+
+test("cats only use moves that are drawn, and every sheet is in the folder", () => {
+  const used = new Set();
+  const note = (steps) => steps.forEach((step) => used.add("to" in step ? step.gait || "Walk" : step.anim));
+  for (const ctx of catSituations) for (let i = 0; i < 100; i++) note(plan(ctx));
+  for (const name of ["finished", "petted", "dropped", "woke"]) for (let i = 0; i < 20; i++) note(reaction(name, rand, "cat"));
+  for (const activity of ["asking", "waiting", "editing"]) for (let i = 0; i < 50; i++) note(helperPlan({ ...base, kind: "cat", activity }));
+  note(helperPlan({ ...base, kind: "cat", mood: "sleep" }));
+  assert.equal(cats.length, 6);
+  for (const cat of cats) {
+    for (const name of used) assert.ok(name === "Idle" || resolveAnim(cat.anims, name) !== "Idle", `${cat.name} can ${name}`);
+    for (const clip of Object.values(cat.anims)) {
+      assert.ok(fs.existsSync(new URL(`../pets/${cat.id}/${clip.file}`, import.meta.url)), clip.file);
+      assert.equal(clip.fw * clip.dur.length, clip.w);
+    }
+  }
+});
+
+test("cat plans take time, stay near home and show what needs you without wandering off", () => {
+  for (const ctx of catSituations) {
+    for (let i = 0; i < 200; i++) {
+      const steps = plan({ ...ctx, x: (rand() - 0.5) * 200 });
+      assert.ok(steps.length);
+      for (const step of steps) {
+        if (step.emote) assert.ok(emotes[step.emote], `${step.emote} is drawn`);
+        if ("to" in step) assert.ok(Math.abs(step.to) <= ctx.range);
+        else assert.ok(step.loops > 0);
+      }
+      if (ctx.mood === "needs") {
+        assert.ok(steps.every((s) => !("to" in s) && s.emote === NEED_EMOTE[ctx.need]), ctx.need);
+      }
+    }
+  }
+});
+
+test("a cat lies down before it sleeps, but only once", () => {
+  const night = { ...base, kind: "cat", mood: "sleep" };
+  assert.equal(plan({ ...night, pose: "Sit" })[0].anim, "Lie");
+  assert.equal(plan({ ...night, pose: "Loaf" })[0].anim, "Sleep");
+});
+
+test("a cat being looked at sits still, unless it is asleep", () => {
+  assert.deepEqual(plan({ ...base, kind: "cat", mood: "working", watched: true }).map((s) => s.anim), ["Sit"]);
+  assert.ok(plan({ ...base, kind: "cat", mood: "sleep", watched: true, pose: "Sleep" }).some((s) => s.anim === "Sleep"));
+});

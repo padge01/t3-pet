@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Starts, stops and talks to the T3 Pet.
+set -euo pipefail
+
+APP="$(dirname "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")")"
+UNIT=t3-pet.service
+CLI="$APP/backend/cli.mjs"
+
+die() { echo "t3-pet: $*" >&2; exit 1; }
+
+# The pet reads T3's database with Node's built-in SQLite. Version managers often keep Node off a service's PATH.
+find_node() {
+  local candidate
+  for candidate in "${T3_PET_NODE:-}" "$(command -v node || true)" /usr/bin/node "$HOME/.local/share/mise/shims/node" "$HOME/.volta/bin/node"; do
+    if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" --no-warnings -e 'require("node:sqlite")' 2>/dev/null; then
+      echo "$candidate"
+      return
+    fi
+  done
+  die "Node 22.13 or newer is needed (Arch and Omarchy: sudo pacman -S nodejs)."
+}
+
+running() { qs list -p "$APP" 2>/dev/null | grep -q "^Instance "; }
+call() { running || die "not running. Start it with: t3-pet start"; qs ipc -p "$APP" call pet "$1"; }
+
+# systemd restarts it after a crash, but only knows this desktop if the session told it so.
+service_ready() {
+  [[ -n "${WAYLAND_DISPLAY:-}" ]] && systemctl --user cat "$UNIT" >/dev/null 2>&1 &&
+    systemctl --user show-environment 2>/dev/null | grep -qx "WAYLAND_DISPLAY=$WAYLAND_DISPLAY"
+}
+
+start() {
+  if running; then echo "T3 Pet is already running."; return; fi
+  if service_ready; then
+    systemctl --user reset-failed "$UNIT" 2>/dev/null || true
+    systemctl --user start "$UNIT"
+  else
+    setsid -f "$0" run >"${XDG_RUNTIME_DIR:-/tmp}/t3-pet.log" 2>&1 </dev/null
+  fi
+  for _ in {1..30}; do
+    if running; then echo "T3 Pet is running."; return; fi
+    sleep 0.1
+  done
+  die "did not start. See: t3-pet log"
+}
+
+stop() {
+  systemctl --user stop "$UNIT" 2>/dev/null || true
+  running && qs kill -p "$APP" >/dev/null 2>&1 || true
+  for _ in {1..20}; do running || break; sleep 0.1; done
+  echo "T3 Pet is stopped."
+}
+
+case "${1:-start}" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop >/dev/null; start ;;
+  run) T3_PET_NODE="$(find_node)"; export T3_PET_NODE; exec qs --no-duplicate -p "$APP" ;;
+  status) if running; then echo running; else echo stopped; exit 1; fi ;;
+  toggle | next | quiet) call "$1" ;;
+  add) shift; node="$(find_node)"; exec "$node" --no-warnings "$CLI" add "$@" ;;
+  autostart)
+    case "${2:-}" in
+      on) systemctl --user enable "$UNIT" 2>/dev/null && echo "T3 Pet will start when you log in." ;;
+      off) systemctl --user disable "$UNIT" 2>/dev/null && echo "T3 Pet will no longer start when you log in." ;;
+      *) die "use: t3-pet autostart on|off" ;;
+    esac ;;
+  log) qs log -p "$APP" ;;
+  -h | --help | help)
+    cat <<'TEXT'
+t3-pet                     start the pet
+t3-pet stop | restart | status | log
+t3-pet add snorlax gengar  add Pokémon by name or number (no names: every starter)
+t3-pet autostart on|off    start when you log in
+For keybinds:
+t3-pet next                open the thread that needs you, or the latest finished one
+t3-pet toggle              keep the list open, or let it close
+t3-pet quiet               do not disturb, on or off
+TEXT
+    ;;
+  *) die "unknown command '$1'. Try: t3-pet help" ;;
+esac

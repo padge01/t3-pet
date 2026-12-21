@@ -1,0 +1,476 @@
+pragma Singleton
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "choreo.mjs" as Choreo
+
+// Everything the interface knows: preferences, T3's threads, and the companions on this computer.
+Singleton {
+    id: root
+
+    readonly property string home: Quickshell.env("HOME")
+    readonly property string appDir: Quickshell.shellDir
+    readonly property string appUrl: "file://" + appDir
+    readonly property string cli: appDir + "/backend/cli.mjs"
+    readonly property string node: Quickshell.env("T3_PET_NODE") || "node"
+    readonly property string spriteDir: (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/t3-pet/sprites"
+    readonly property string prefsPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/t3-pet/prefs.json"
+
+    // --- Preferences ---
+
+    readonly property var defaults: ({
+            companion: "cat-1",
+            style: "dungeon",
+            monitor: "",
+            footX: -1,
+            footY: -1,
+            size: 4,
+            wander: true,
+            announce: true,
+            pinned: false,
+            overFullscreen: true,
+            quiet: false
+        })
+    property var prefs: defaults
+    property bool ready: false
+
+    function set(changes: var): void {
+        prefs = Object.assign({}, prefs, changes);
+        Quickshell.execDetached([node, "--no-warnings", cli, "save-prefs", JSON.stringify(changes)]);
+    }
+
+    FileView {
+        path: root.prefsPath
+        printErrors: false
+        onLoaded: {
+            try {
+                root.prefs = Object.assign({}, root.defaults, JSON.parse(text()));
+            } catch (e) {
+                console.warn("t3-pet: preferences could not be read, using defaults");
+            }
+            root.ready = true;
+        }
+        onLoadFailed: root.ready = true
+    }
+
+    // --- Threads ---
+
+    readonly property var sections: ["needs", "unread", "working", "recent"]
+    property var shelf: ({
+            needs: [],
+            unread: [],
+            working: [],
+            recent: [],
+            settled: [],
+            snoozed: []
+        })
+    property var counts: ({
+            needs: 0,
+            unread: 0,
+            working: 0,
+            recent: 0,
+            settled: 0,
+            snoozed: 0,
+            helpers: 0
+        })
+    property string mood: "idle"
+    property string need: ""
+    property var activities: []
+    property string problem: ""
+    property var rowsById: ({})
+    property var helpersById: ({})
+    property double now: Date.now()
+    property double lastBusyAt: Date.now()
+    property var seenRuns: null
+
+    signal announce(var row)
+    signal finished
+
+    readonly property bool asleep: prefs.quiet || (mood === "idle" && now - lastBusyAt > 5 * 60 * 1000)
+    readonly property string shownMood: asleep ? "sleep" : mood
+
+    function receive(state: var): void {
+        if (!state.ok) {
+            problem = state.reason || "T3 Code's data could not be read.";
+            return;
+        }
+        problem = "";
+        const byId = {};
+        const helpers = {};
+        for (const name in state.shelf) {
+            for (const row of state.shelf[name]) {
+                byId[row.threadId] = row;
+                for (const helper of row.helpers)
+                    helpers[helper.id] = helper;
+            }
+        }
+        rowsById = byId;
+        helpersById = helpers;
+        shelf = state.shelf;
+        counts = state.counts;
+        need = state.need;
+        activities = state.activities;
+        mood = state.mood;
+        now = Date.now();
+        if (mood !== "idle")
+            lastBusyAt = now;
+
+        // Speak up only about things that changed while running, never about what was there at start.
+        const keys = {};
+        const fresh = [];
+        for (const row of [...state.shelf.needs, ...state.shelf.unread]) {
+            const key = row.runId + ":" + row.section + ":" + row.need;
+            keys[key] = true;
+            if (seenRuns && !seenRuns[key])
+                fresh.push(row);
+        }
+        seenRuns = keys;
+        if (fresh.some(row => row.section === "unread"))
+            finished();
+        if (fresh.length && !prefs.quiet)
+            announce(fresh[0]);
+    }
+
+    Process {
+        id: watcher
+        running: true
+        command: [root.node, "--no-warnings", root.cli, "watch"]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    root.receive(JSON.parse(line));
+                } catch (e) {
+                    console.warn("t3-pet: unreadable state:", e);
+                }
+            }
+        }
+        onExited: revive.start()
+    }
+    Timer {
+        id: revive
+        interval: 3000
+        onTriggered: watcher.running = true
+    }
+    Timer {
+        interval: 15000
+        running: true
+        repeat: true
+        onTriggered: root.now = Date.now()
+    }
+
+    // --- Actions ---
+
+    property var pending: ({})
+    property string notice: ""
+
+    Component {
+        id: runner
+        Process {
+            property var done
+            stdout: StdioCollector {}
+            stderr: StdioCollector {}
+            onExited: code => {
+                done(code, stdout.text, stderr.text);
+                destroy();
+            }
+        }
+    }
+
+    function backend(args: var, done: var): void {
+        runner.createObject(root, {
+            command: [node, "--no-warnings", cli, ...args],
+            done: done || (() => {}),
+            running: true
+        });
+    }
+
+    function say(text: string): void {
+        notice = text;
+        noticeTimer.restart();
+    }
+    Timer {
+        id: noticeTimer
+        interval: 7000
+        onTriggered: root.notice = ""
+    }
+
+    function open(threadId: string): void {
+        backend(["open", threadId], (code, out, err) => {
+            if (code !== 0)
+                say(err.trim() || "T3 Code could not be opened.");
+        });
+    }
+
+    function openUrl(url: string): void {
+        backend(["open-url", url]);
+    }
+
+    function copyLink(threadId: string): void {
+        backend(["link", threadId], (code, out) => {
+            Quickshell.clipboardText = out;
+            say("Link copied.");
+        });
+    }
+
+    readonly property var progress: ({
+            "settle": "Settling…",
+            "unsettle": "Moving back…",
+            "snooze": "Snoozing…",
+            "unsnooze": "Waking…",
+            "pin": "Pinning…",
+            "unpin": "Unpinning…",
+            "mark-read": "Marking as read…",
+            "mark-unread": "Marking as unread…"
+        })
+
+    function change(action: string, threadIds: var, argument: string): void {
+        if (!threadIds.length)
+            return;
+        const mark = value => {
+            const next = Object.assign({}, pending);
+            for (const id of threadIds) {
+                if (value)
+                    next[id] = value;
+                else
+                    delete next[id];
+            }
+            pending = next;
+        };
+        mark(progress[action]);
+        backend(["act", action, threadIds.join("\n"), argument || ""], (code, out) => {
+            mark("");
+            let result = null;
+            try {
+                result = JSON.parse(out);
+            } catch (e) {}
+            if (!result?.ok)
+                say(result?.message || "T3 Code could not be changed.");
+        });
+    }
+
+    /** Opens the thread that most deserves a look. */
+    function openFirst(section: string): void {
+        const row = shelf[section]?.[0];
+        if (row)
+            open(row.threadId);
+    }
+
+    // --- Being carried ---
+
+    property bool carrying: false
+    property bool justLanded: false // so the list does not pop open under the pointer that let go
+    property string carriedFrom: ""
+    property var carriedOver: null // the screen under the pointer
+    property point carried // where the feet are, in the coordinates of the whole desktop
+    property point grip // from the pointer to the feet
+
+    function pickUp(screen: var, feet: point, pointer: point): void {
+        carriedFrom = screen.name;
+        carriedOver = screen;
+        grip = Qt.point(feet.x - pointer.x, feet.y - pointer.y);
+        carried = Qt.point(screen.x + feet.x, screen.y + feet.y);
+        carrying = true;
+    }
+
+    function carryTo(screen: var, x: real, y: real): void {
+        carriedOver = screen;
+        carried = Qt.point(screen.x + x + grip.x, screen.y + y + grip.y);
+    }
+
+    // Onto another screen, at the edge nearest to where the pointer last was.
+    function carryOnto(screen: var): void {
+        const x = carried.x - grip.x - screen.x;
+        const y = carried.y - grip.y - screen.y;
+        carryTo(screen, Math.max(0, Math.min(screen.width - 1, x)), Math.max(0, Math.min(screen.height - 1, y)));
+    }
+
+    function putDown(): void {
+        if (!carrying)
+            return;
+        const moved = carriedOver.name !== carriedFrom;
+        justLanded = true;
+        landing.restart();
+        set({
+            monitor: carriedOver.name,
+            footX: Math.round(carried.x - carriedOver.x),
+            footY: Math.round(carried.y - carriedOver.y)
+        });
+        // On another screen, stay in the air until the companion's own window has opened there.
+        if (moved)
+            arriving.restart();
+        else
+            carrying = false;
+    }
+    Timer {
+        id: arriving
+        interval: 200
+        onTriggered: root.carrying = false
+    }
+    Timer {
+        id: landing
+        interval: 1200
+        onTriggered: root.justLanded = false
+    }
+
+    // --- Companions ---
+
+    property var cats: [] // come with the pet
+    property var sprites: [] // downloaded Pokémon
+    property var extras: [] // GIFs on this computer
+    property bool catsRead: false
+    property bool spritesRead: false
+    property bool extrasRead: false
+    readonly property var everyone: [...sprites, ...cats, ...extras]
+    property var dex: []
+    property var emotes: ({})
+    property string fetching: ""
+
+    // Until every list has been read, wait for the chosen one rather than flash another companion.
+    readonly property var sprite: everyone.find(s => s.id === prefs.companion) || (catsRead && spritesRead && extrasRead ? everyone[0] : null) || null
+    readonly property var allHelpers: [...shelf.needs, ...shelf.working].reduce((all, row) => all.concat(row.helpers), [])
+    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" || !sprites.length ? cats : sprites).map(s => s.id), prefs.companion)
+
+    function spriteById(id: string): var {
+        return [...sprites, ...cats].find(s => s.id === id) || null;
+    }
+
+    /** Whether a companion shows in Battle style: by choice, or because it has nothing else. */
+    function inBattle(sheet: var): bool {
+        return !!sheet?.battle && (prefs.style === "battle" || !sheet.anims);
+    }
+
+    function bodyOf(sheet: var): var {
+        return (inBattle(sheet) ? sheet.battle.body : sheet?.body) ?? {
+            l: -13,
+            t: -26,
+            r: 13,
+            b: 2
+        };
+    }
+
+    /** Whole screen pixels per art pixel keep the art crisp on scaled displays. Battle art is drawn larger, so it is scaled less, giants most of all. */
+    function pixel(sheet: var, density: real, smaller: int): real {
+        const battle = inBattle(sheet);
+        const scale = battle ? 0.72 * Math.min(1, 60 / -sheet.battle.body.t) : sheet?.zoom ?? 1;
+        return Math.max(battle ? 1 : 2, Math.round(prefs.size * scale * density) - smaller) / density;
+    }
+
+    /** Downloads Pokémon by number, or every starter, then switches to `pick`. */
+    function fetch(ids: var, pick: string): void {
+        if (fetching)
+            return;
+        fetching = pick || "starters";
+        backend(["add", ...ids], code => {
+            fetching = "";
+            spriteIndex.reload();
+            if (code !== 0)
+                say("That could not be downloaded. Check your connection.");
+            else if (pick)
+                set({
+                    companion: pick
+                });
+        });
+    }
+
+    FileView {
+        path: root.appDir + "/pets/index.json"
+        onLoaded: {
+            root.cats = JSON.parse(text()).map(cat => Object.assign(cat, {
+                    folder: root.appDir + "/pets"
+                }));
+            root.catsRead = true;
+        }
+        onLoadFailed: root.catsRead = true
+    }
+    FileView {
+        id: spriteIndex
+        path: root.spriteDir + "/index.json"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                root.sprites = JSON.parse(text());
+            } catch (e) {}
+            root.spritesRead = true;
+            names.reload();
+        }
+        onLoadFailed: root.spritesRead = true
+    }
+    FileView {
+        id: names
+        path: root.spriteDir + "/../dex.json"
+        printErrors: false
+        onLoaded: {
+            try {
+                root.dex = JSON.parse(text());
+            } catch (e) {}
+        }
+    }
+    FileView {
+        path: root.appDir + "/emotes/index.json"
+        onLoaded: root.emotes = JSON.parse(text())
+    }
+    /** Your own GIFs. Read again whenever the picker opens, so a new one is there without a restart. */
+    function readExtras(): void {
+        backend(["companions"], (code, out) => {
+            if (code === 0 && out.trim() !== JSON.stringify(extras))
+                extras = JSON.parse(out);
+            extrasRead = true;
+        });
+    }
+    Component.onCompleted: readExtras()
+
+    function addYourOwn(): void {
+        backend(["folder"], code => say(code === 0 ? "Put a GIF with a see-through background in this folder, then open Companion again." : "The folder could not be opened."));
+    }
+
+    // --- Words ---
+
+    function ago(time: double): string {
+        const minutes = Math.floor((now - time) / 60000);
+        if (!time || minutes < 1)
+            return "just now";
+        return span(minutes) + " ago";
+    }
+
+    function lasting(time: double): string {
+        const minutes = Math.floor((now - time) / 60000);
+        return !time || minutes < 1 ? "" : span(minutes);
+    }
+
+    function span(minutes: int): string {
+        if (minutes < 60)
+            return minutes + "m";
+        if (minutes < 60 * 24)
+            return Math.floor(minutes / 60) + "h " + (minutes % 60 ? (minutes % 60) + "m" : "");
+        return Math.floor(minutes / 1440) + "d";
+    }
+
+    function describe(row: var): string {
+        if (!row)
+            return "";
+        if (pending[row.threadId])
+            return pending[row.threadId];
+        const parts = [];
+        if (row.section === "needs")
+            parts.push(row.status, ago(row.since));
+        else if (row.section === "working")
+            parts.push(row.status, lasting(row.since));
+        else if (row.section === "snoozed")
+            parts.push("Until " + Qt.formatDateTime(new Date(row.snoozedUntil), "ddd h:mm ap"));
+        else
+            parts.push((row.section === "settled" ? "Ran " : "Finished ") + ago(row.since));
+        if (row.project && row.project !== "No project")
+            parts.push(row.project);
+        if (row.context >= 70)
+            parts.push(row.context + "% context used");
+        return parts.map(p => p.trim()).filter(Boolean).join("  ·  ");
+    }
+
+    function providerIcon(provider: string): string {
+        const file = provider === "claudeAgent" ? "claude-code" : provider === "codex" ? "codex" : provider === "antigravity" ? "antigravity-cli" : "t3-code";
+        return appUrl + "/icons/" + file + ".png";
+    }
+}

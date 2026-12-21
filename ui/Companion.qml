@@ -1,0 +1,291 @@
+import QtQuick
+import Quickshell
+import "choreo.mjs" as Choreo
+
+// The companion, its helpers and its badges. The item's origin is the ground point at home.
+Item {
+    id: root
+
+    property real density: 1
+    property real leftRoom: 200
+    property real rightRoom: 200
+    property bool watched: false
+    required property var screen
+    readonly property bool dragging: PetState.carrying
+
+    readonly property real px: PetState.pixel(PetState.sprite, density, 0)
+    readonly property real bubblePx: Math.max(2, Math.round(PetState.prefs.size * density) - 1) / density
+    readonly property var body: PetState.bodyOf(PetState.sprite)
+    readonly property var hitBox: Qt.rect(wx + body.l * px - 6, body.t * px - 6, (body.r - body.l) * px + 12, (body.b - body.t) * px + 12)
+    // The whole group, so pointing at anyone in it makes everyone stand still.
+    readonly property int helpersShown: PetState.prefs.quiet || dragging ? 0 : PetState.cast.length
+    readonly property real spacing: (body.r - body.l + 5) * px * 0.86
+    readonly property var groupBox: {
+        const left = helpersShown >= 2 ? spacing : 0;
+        const right = helpersShown >= 3 ? 2 * spacing : helpersShown >= 1 ? spacing : 0;
+        return Qt.rect(hitBox.x - left, hitBox.y, hitBox.width + left + right, hitBox.height);
+    }
+    readonly property real headY: body.t * px
+    readonly property bool hovered: group.containsMouse || pointer.containsMouse || needsPill.hovered || unreadPill.hovered
+
+    property real wx: 0
+    property real target: 0
+    property string emote: ""
+    property var queue: []
+    property var step: null
+    property int beat: 0
+
+    signal menuRequested(real x, real y)
+    signal helperMenuRequested(var helper, real x, real y)
+
+    function snap(value: real): real {
+        return Math.round(value * density) / density;
+    }
+
+    function context(): var {
+        const list = PetState.activities;
+        return {
+            kind: PetState.sprite?.kind ?? "",
+            pose: sprite.anim,
+            mood: PetState.shownMood,
+            need: PetState.need,
+            activity: list.length ? list[beat % list.length] : "thinking",
+            wander: PetState.prefs.wander,
+            watched: watched,
+            x: wx,
+            range: Math.max(0, Math.min(26 * px, leftRoom, rightRoom)),
+            rand: Math.random
+        };
+    }
+
+    function next(): void {
+        hold.stop();
+        walk.stop();
+        if (dragging || !PetState.sprite)
+            return;
+        if (!queue.length) {
+            beat++;
+            queue = Choreo.plan(context());
+        }
+        step = queue[0];
+        queue = queue.slice(1);
+        emote = step.emote || "";
+        if ("to" in step) {
+            target = step.to;
+            sprite.play(step.gait || "Walk", target < wx ? Choreo.LEFT : Choreo.RIGHT, -1);
+            walk.start();
+        } else {
+            sprite.play(step.anim, step.dir, step.loops);
+            if (step.loops === 0)
+                rest();
+        }
+    }
+
+    function rest(): void {
+        hold.interval = Math.max(1, step?.hold ?? 1);
+        hold.restart();
+    }
+
+    function react(name: string): void {
+        if (dragging)
+            return;
+        queue = Choreo.reaction(name, Math.random, PetState.sprite?.kind);
+        next();
+    }
+
+    function restart(): void {
+        queue = [];
+        next();
+    }
+
+    onWatchedChanged: restart()
+    onDraggingChanged: {
+        if (dragging)
+            hang();
+        else
+            react("dropped");
+    }
+
+    function hang(): void {
+        hold.stop();
+        walk.stop();
+        wx = 0;
+        sprite.play("Float", Choreo.DOWN, -1);
+    }
+
+    Connections {
+        target: PetState
+        property string before: PetState.shownMood
+
+        function onShownMoodChanged(): void {
+            const woke = before === "sleep" && PetState.shownMood !== "sleep";
+            before = PetState.shownMood;
+            if (woke)
+                root.react("woke");
+            else
+                root.restart();
+        }
+        function onNeedChanged(): void {
+            if (PetState.shownMood === "needs")
+                root.restart();
+        }
+        function onFinished(): void {
+            if (!PetState.asleep && PetState.mood !== "needs")
+                root.react("finished");
+        }
+        function onSpriteChanged(): void {
+            root.restart();
+        }
+    }
+    Component.onCompleted: dragging ? hang() : next()
+
+    Timer {
+        id: hold
+        onTriggered: root.next()
+    }
+    Timer {
+        id: walk
+        interval: 33
+        repeat: true
+        onTriggered: {
+            const stride = (root.step?.gait === "Run" ? 60 : 21) * root.px * interval / 1000;
+            const left = root.target - root.wx;
+            if (Math.abs(left) <= stride) {
+                root.wx = root.target;
+                root.next();
+            } else {
+                root.wx += Math.sign(left) * stride;
+            }
+        }
+    }
+
+    MouseArea {
+        id: group
+        x: root.groupBox.x
+        y: root.groupBox.y
+        width: root.groupBox.width
+        height: root.groupBox.height
+        hoverEnabled: true
+        acceptedButtons: Qt.NoButton
+    }
+
+    // Each running helper is its own companion, trotting along beside the leader.
+    Repeater {
+        // Keyed by helper, so one starting or stopping leaves the others where they stand.
+        model: ScriptModel {
+            values: PetState.cast.map(c => c.id)
+        }
+
+        Buddy {
+            required property int index
+            required property string modelData
+            readonly property var role: PetState.cast.find(c => c.id === modelData) ?? null
+
+            sheet: role ? PetState.spriteById(role.sprite) : null
+            activity: role?.activity ?? "thinking"
+            px: PetState.pixel(sheet, root.density, 1)
+            density: root.density
+            leaderX: root.wx
+            slot: [1, -1, 2][index] * root.spacing
+            visible: !root.dragging && !PetState.prefs.quiet
+            onClicked: PetState.open(PetState.helpersById[modelData]?.threadId ?? "")
+            onMenuRequested: (x, y) => root.helperMenuRequested(PetState.helpersById[modelData], x, y)
+        }
+    }
+
+    Figure {
+        id: sprite
+        x: root.snap(root.wx)
+        visible: PetState.sprite !== null
+        sheet: PetState.sprite
+        folder: PetState.spriteDir
+        px: root.px
+        onFinished: {
+            if (root.dragging)
+                return;
+            rest();
+            root.rest();
+        }
+    }
+
+    Emote {
+        x: root.snap(root.wx + (sprite.head ? sprite.head.x : name === "sleep" ? root.body.l * 0.2 * root.px : (root.body.l + root.body.r) / 2 * root.px))
+        y: root.snap((sprite.head ? sprite.head.y : root.headY) - (name === "sparkle" || name === "sleep" ? -3 : 2) * root.bubblePx)
+        px: root.bubblePx
+        name: root.dragging ? "" : root.emote
+    }
+
+    MouseArea {
+        id: pointer
+
+        property point from
+        property bool moved: false
+
+        x: root.hitBox.x
+        y: root.hitBox.y
+        width: root.hitBox.width
+        height: root.hitBox.height
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: root.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+        onPressed: mouse => {
+            moved = false;
+            from = mapToItem(null, mouse.x, mouse.y);
+            if (mouse.button === Qt.RightButton)
+                root.menuRequested(from.x, from.y);
+        }
+        onPositionChanged: mouse => {
+            if (!(pressedButtons & Qt.LeftButton) || moved)
+                return;
+            const at = mapToItem(null, mouse.x, mouse.y);
+            if (Math.hypot(at.x - from.x, at.y - from.y) < 5)
+                return;
+            moved = true;
+            PetState.pickUp(root.screen, Qt.point(root.x + root.wx, root.y), from);
+            handle.Drag.active = true;
+        }
+        onReleased: mouse => {
+            if (mouse.button === Qt.LeftButton && !moved)
+                root.react("petted");
+        }
+    }
+
+    Item {
+        id: handle
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.MoveAction
+        // Landing may close this window, so let the drag finish first.
+        Drag.onDragFinished: Qt.callLater(PetState.putDown)
+        Drag.mimeData: ({
+                "application/x-t3-pet": "carried"
+            })
+    }
+
+    // What is waiting for you, readable at a glance from another screen.
+    Row {
+        id: pills
+        x: root.snap(root.wx + root.body.r * root.px - 6)
+        y: root.snap(root.headY - 8)
+        spacing: 4
+        visible: !PetState.prefs.quiet && !root.dragging
+
+        Pill {
+            id: needsPill
+            count: PetState.counts.needs
+            tone: PetState.need === "failed" || PetState.need === "limited" ? Theme.failed : Theme.needs
+            icon: "bell"
+            onActivated: PetState.openFirst("needs")
+            onMenuRequested: (x, y) => root.menuRequested(x, y)
+        }
+        Pill {
+            id: unreadPill
+            count: PetState.counts.unread
+            tone: Theme.unread
+            icon: "check"
+            onActivated: PetState.openFirst("unread")
+            onMenuRequested: (x, y) => root.menuRequested(x, y)
+        }
+    }
+    readonly property rect pillBox: pills.visible && pills.width > 0 ? Qt.rect(pills.x, pills.y, pills.width, pills.height) : Qt.rect(0, 0, 0, 0)
+}
