@@ -118,6 +118,7 @@ async function importOne(sourceDir, id, name, group) {
   // Prepared beside the old copy, so a failed download never costs you a Pokémon you already had.
   const target = path.join(SPRITES_DIR, id);
   const fresh = path.join(SPRITES_DIR, `.${id}.new`);
+  const old = path.join(SPRITES_DIR, `.${id}.old`);
   fs.rmSync(fresh, { recursive: true, force: true });
   fs.mkdirSync(fresh, { recursive: true });
   try {
@@ -125,10 +126,17 @@ async function importOne(sourceDir, id, name, group) {
     const battle = await importBattle(id, fresh);
     if (!dungeon && !battle) throw new Error("nobody has animated it yet");
     writeJsonAtomic(path.join(fresh, "sheet.json"), { id, name, group, ...dungeon, ...(battle && { battle }) });
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.renameSync(fresh, target);
+    // Moved aside first: Windows refuses to while the pet has a file in it open, and then nothing has been lost.
+    if (fs.existsSync(target)) fs.renameSync(target, old);
+    try {
+      fs.renameSync(fresh, target);
+    } catch (error) {
+      if (fs.existsSync(old)) fs.renameSync(old, target);
+      throw error;
+    }
     return name;
   } finally {
+    fs.rmSync(old, { recursive: true, force: true });
     fs.rmSync(fresh, { recursive: true, force: true });
   }
 }
@@ -180,10 +188,12 @@ async function dexNames(git) {
 /** Adds Pokémon by number or name. With none given, adds every starter and refreshes what is already here. */
 export async function addSprites(wanted, log = () => {}) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "t3-pet-sprites-"));
-  const git = (...args) => run("git", ["-C", work, ...args], { maxBuffer: 64 * 1024 * 1024, timeout: 180000 });
+  const git = (...args) => run("git", ["-C", work, ...args], { maxBuffer: 64 * 1024 * 1024, timeout: 180000, windowsHide: true });
   try {
     log("Contacting the PMD Sprite Repository…");
-    await run("git", ["clone", "-q", "--depth", "1", "--filter=blob:none", "--no-checkout", REPO, work], { timeout: 120000 });
+    await run("git", ["clone", "-q", "--depth", "1", "--filter=blob:none", "--no-checkout", REPO, work], { timeout: 120000, windowsHide: true }).catch((error) => {
+      throw error.code === "ENOENT" ? new Error("Downloading Pokémon needs Git. Install it from git-scm.com, then try again.") : error;
+    });
     const dex = await dexNames(git);
     const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
     const names = new Map(dex);

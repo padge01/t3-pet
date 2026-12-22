@@ -284,7 +284,7 @@ PanelWindow {
                 label: "Screen",
                 icon: "monitor",
                 choices: Quickshell.screens.map(s => ({
-                    label: s.name.replace(/^HDMI-A-/, "HDMI ").replace(/^(e?DP)-/, "$1 "),
+                    label: s.name.replace(/^HDMI-A-/, "HDMI ").replace(/^(e?DP)-/, "$1 ").replace(/^\\\\\.\\DISPLAY/, "Display "),
                     on: s.name === win.screen.name,
                     run: () => PetState.set({ monitor: s.name, footX: s.width - 180, footY: s.height - 60 })
                 }))
@@ -292,6 +292,7 @@ PanelWindow {
         items.push(
             "-",
             ...petToggles.map(([key, label, icon]) => ({ label: label, icon: icon, checked: p[key], run: () => PetState.set({ [key]: !p[key] }) })),
+            ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
             "-",
             { label: "Quit", icon: "power", run: () => Qt.quit() }
         );

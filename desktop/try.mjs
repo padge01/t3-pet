@@ -1,0 +1,114 @@
+// Starts a --testing build with made-up threads, uses it the way a person would, and takes pictures.
+//   node desktop/try.mjs mac-arm64|mac-x64|windows [program]
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const work = path.join(path.dirname(fileURLToPath(import.meta.url)), ".build");
+const pictures = path.join(work, "pictures");
+const [target, given] = process.argv.slice(2);
+const program = given || path.join(work, "out-testing", target === "windows" ? "T3 Pet/t3-pet.exe" : "T3 Pet.app/Contents/MacOS/t3-pet");
+
+// A T3 of its own, in a folder with a space: one thread that needs you, one finished, one working with a helper.
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "t3 pet-"));
+const state = path.join(home, "pet");
+fs.mkdirSync(path.join(home, "userdata"));
+fs.mkdirSync(state);
+fs.writeFileSync(path.join(home, "userdata/environment-id"), "env");
+fs.writeFileSync(path.join(state, "prefs.json"), JSON.stringify({ wander: false, announce: false, footX: 600, footY: 500 }));
+const P = "orchestration_v2_projection_";
+const db = new DatabaseSync(path.join(home, "userdata/statev2.sqlite"));
+db.exec(`PRAGMA journal_mode = WAL;
+  CREATE TABLE ${P}threads (thread_id, project_id, title, default_provider, active_provider_thread_id, updated_at, archived_at, deleted_at, payload_json);
+  CREATE TABLE ${P}runs (run_id, thread_id, ordinal, provider, provider_thread_id, status, requested_at, completed_at);
+  CREATE TABLE ${P}runtime_requests (thread_id, kind, status, created_at);
+  CREATE TABLE ${P}turn_items (run_id, type, status, ordinal, payload_json);
+  CREATE TABLE ${P}subagents (subagent_id, thread_id, child_thread_id, provider, status, started_at, payload_json);
+  CREATE TABLE ${P}plans (run_id, kind, status);
+  CREATE TABLE ${P}provider_threads (provider_thread_id, payload_json);`);
+const at = (minutes) => new Date(Date.now() + minutes * 60000).toISOString();
+const thread = (id, title, status, completed, payload = {}) => {
+  db.prepare(`INSERT INTO ${P}threads VALUES (?, 'p', ?, 'codex', ?, ?, NULL, NULL, ?)`).run(id, title, `pt-${id}`, at(-1), JSON.stringify({ lineage: {}, lastVisitedAt: at(-60), ...payload }));
+  db.prepare(`INSERT INTO ${P}runs VALUES (?, ?, 1, 'codex', ?, ?, ?, ?)`).run(`r-${id}`, id, `pt-${id}`, status, at(-10), completed);
+};
+thread("done", "Tidy the README", "completed", at(-5));
+thread("lead", "Fix the login loop", "running", null);
+thread("helper", "Look for the cause", "running", null, { lineage: { relationshipToParent: "subagent", parentThreadId: "lead" } });
+db.prepare(`INSERT INTO ${P}subagents VALUES ('s', 'lead', 'helper', 'codex', 'running', ?, '{}')`).run(at(-9));
+
+const env = { ...process.env, T3CODE_HOME: home, T3_PET_DATA: state, T3_PET_STATE: state };
+const ask = async (...command) => (await run(program, ["test", ...command.map(String)], { env, timeout: 15000 })).stdout.replaceAll("\r", "").trim();
+const shot = async (name) => {
+  await ask("shot", path.join(home, name));
+  const from = path.join(home, `${name}-0.png`);
+  fs.copyFileSync(from, path.join(pictures, `${name}.png`));
+  return fs.readFileSync(from);
+};
+const clicks = async () => /clicks=(\w+)/.exec(await ask("windows"))?.[1];
+const prefs = () => JSON.parse(fs.readFileSync(path.join(state, "prefs.json"), "utf8"));
+/** Slower machines get the time they need, but not forever. */
+async function until(what, check) {
+  for (let tries = 0; tries < 60; tries++) {
+    if (await Promise.resolve().then(check).catch(() => false)) return console.log(`ok  ${what}`);
+    await sleep(250);
+  }
+  throw new Error(`Never happened: ${what}`);
+}
+
+fs.rmSync(pictures, { recursive: true, force: true });
+fs.mkdirSync(pictures, { recursive: true });
+const pet = spawn(program, [], { env, stdio: "ignore" });
+const ended = new Promise((resolve) => pet.once("exit", resolve));
+try {
+  await until("the window opens", async () => (await ask("windows")).includes("visible=1"));
+  console.log((await ask("windows")).replace(/^/gm, "    "));
+  await until("the companion is there to point at", async () => (await ask("move", 600, 485)) === "sent" && (await clicks()) === "taken");
+  await ask("move", 60, 60);
+  await until("clicks elsewhere go to what is behind it", async () => (await clicks()) === "through" && (await ask("press", 60, 60)) === "falls through");
+
+  const first = await shot("idle");
+  await until("it moves by itself", async () => !(await shot("moving")).equals(first));
+
+  await ask("move", 600, 485);
+  await sleep(1500);
+  await shot("list");
+  await ask("move", 60, 60);
+  await sleep(800);
+  await ask("press", 600, 485, "right");
+  await ask("release", 600, 485, "right");
+  await sleep(700);
+  await shot("menu");
+  await ask("press", 60, 60);
+  await ask("release", 60, 60);
+  await sleep(300);
+
+  await ask("press", 600, 485);
+  await ask("move", 500, 430);
+  await ask("move", 300, 400);
+  await shot("carried");
+  await ask("release", 300, 400);
+  await until("it stays where it is put down", () => Math.abs(prefs().footX - 300) < 30 && Math.abs(prefs().footY - 415) < 30);
+
+  assert.match((await run(program, [], { env, timeout: 15000 }).catch((e) => e)).stdout ?? "", /already running/);
+  console.log("ok  a second start leaves it alone");
+  await run(program, ["stop"], { env, timeout: 15000 });
+  assert.equal(await Promise.race([ended, sleep(8000).then(() => "still running")]), 0);
+  console.log("ok  it stops when told to");
+  const log = fs.readFileSync(path.join(state, "log.txt"), "utf8");
+  assert.equal(log, "", "nothing went wrong along the way");
+  console.log("ok  its log is empty");
+} finally {
+  pet.kill();
+  const log = path.join(state, "log.txt");
+  if (fs.existsSync(log)) fs.copyFileSync(log, path.join(pictures, "log.txt"));
+  db.close();
+  await sleep(500);
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+}

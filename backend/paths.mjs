@@ -10,8 +10,9 @@ const xdg = (name, fallback) => (env[name] && path.isAbsolute(env[name]) ? env[n
 
 export const APP_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const CONFIG_HOME = xdg("XDG_CONFIG_HOME", ".config");
-export const DATA_DIR = path.join(xdg("XDG_DATA_HOME", ".local/share"), "t3-pet");
-export const STATE_DIR = path.join(xdg("XDG_STATE_HOME", ".local/state"), "t3-pet");
+// The Mac and Windows app says where its folders are.
+export const DATA_DIR = env.T3_PET_DATA || path.join(xdg("XDG_DATA_HOME", ".local/share"), "t3-pet");
+export const STATE_DIR = env.T3_PET_STATE || path.join(xdg("XDG_STATE_HOME", ".local/state"), "t3-pet");
 export const SPRITES_DIR = path.join(DATA_DIR, "sprites");
 export const CUSTOM_DIR = path.join(DATA_DIR, "companions");
 export const PREFS_PATH = path.join(STATE_DIR, "prefs.json");
@@ -38,12 +39,25 @@ export function firstExisting(candidates) {
   return candidates.find((file) => file && fs.existsSync(file)) || "";
 }
 
-/** The desktop app, which owns the t3code:// links. */
-export const t3App = () =>
-  firstExisting([findOnPath("t3code"), "/opt/t3code-bin/t3code", "/usr/bin/t3code", path.join(home, ".local/bin/t3code")]);
-
 /** T3's own command line, which the app writes to ~/.t3/bin. */
-export const t3Cli = () => firstExisting([path.join(T3_HOME, "bin/t3"), findOnPath("t3")]);
+export const t3Cli = () => firstExisting([path.join(T3_HOME, "bin", process.platform === "win32" ? "t3.cmd" : "t3"), findOnPath("t3")]);
+
+/** The app's place on Windows, which its command line file mentions. */
+export const exeIn = (text) => /"([^"\r\n]+\.exe)"/i.exec(text)?.[1] || "";
+
+/** The desktop app, which owns the t3code:// links. */
+export const t3App = () => {
+  if (process.platform === "win32") return firstExisting([exeIn(readText(t3Cli()))]);
+  return firstExisting([findOnPath("t3code"), "/opt/t3code-bin/t3code", "/usr/bin/t3code", path.join(home, ".local/bin/t3code")]);
+};
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
 
 export function readJson(file, fallback = null) {
   try {

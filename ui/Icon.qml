@@ -1,6 +1,6 @@
 import QtQuick
 
-// Lucide icons (ISC licence), drawn inline so no icon font has to be installed.
+// Lucide icons (ISC license), drawn inline so no icon font has to be installed.
 Image {
     id: root
 
@@ -34,6 +34,7 @@ Image {
             "speech": "<path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/>",
             "expand": "<path d='M8 3H5a2 2 0 0 0-2 2v3'/><path d='M21 8V5a2 2 0 0 0-2-2h-3'/><path d='M3 16v3a2 2 0 0 0 2 2h3'/><path d='M16 21h3a2 2 0 0 0 2-2v-3'/>",
             "power": "<path d='M12 2v10'/><path d='M18.4 6.6a9 9 0 1 1-12.77.04'/>",
+            "login": "<path d='m10 17 5-5-5-5'/><path d='M15 12H3'/><path d='M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4'/>",
             "smile": "<circle cx='12' cy='12' r='10'/><path d='M8 14s1.5 2 4 2 4-2 4-2'/><path d='M9 9h.01'/><path d='M15 9h.01'/>",
             "size": "<path d='M15 3h6v6'/><path d='M9 21H3v-6'/><path d='m21 3-7 7'/><path d='m3 21 7-7'/>"
         })

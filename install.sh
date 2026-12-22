@@ -2,6 +2,9 @@
 # Installs or updates T3 Pet for the current user on Arch, Omarchy or any Hyprland desktop with Quickshell.
 set -euo pipefail
 
+# Macs and Windows PCs have an app of their own.
+[[ "$(uname)" != Darwin ]] || exec bash "$(dirname "${BASH_SOURCE[0]}")/desktop/install-mac.sh"
+
 SRC="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"

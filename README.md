@@ -1,6 +1,6 @@
 # T3 Pet
 
-A desktop companion for [T3 Code](https://t3.codes) on Hyprland and Quickshell — six animated cats bundled out of the box, plus 1,025 optional Pokémon on demand, acting out what every agent thread is doing.
+A desktop companion for [T3 Code](https://t3.codes) on Linux (Hyprland), macOS and Windows — six animated cats bundled out of the box, plus 1,025 optional Pokémon on demand, acting out what every agent thread is doing.
 
 ![T3 Pet animated preview](docs/preview.gif)
 
@@ -25,6 +25,28 @@ A desktop companion for [T3 Code](https://t3.codes) on Hyprland and Quickshell �
 
 ## Install
 
+### macOS
+
+For macOS 14.4 or later, on Apple silicon and Intel. This also updates it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/padge01/t3-pet/main/desktop/install-mac.sh | bash
+```
+
+### Windows
+
+For 64-bit Windows 10 and 11. Paste this into PowerShell; it also updates it:
+
+```powershell
+irm https://raw.githubusercontent.com/padge01/t3-pet/main/desktop/install-windows.ps1 | iex
+```
+
+Windows support is early — please [report any issues](https://github.com/padge01/t3-pet/issues).
+
+Both installers are self-contained (install [Git](https://git-scm.com) only if you want optional Pokémon downloads). Settings and **Start when you log in** live in the pet's right-click menu. Releases are unsigned, so downloading a zip manually from [Releases](https://github.com/padge01/t3-pet/releases) will trigger an OS security prompt on first launch.
+
+### Linux
+
 Works on Arch, Omarchy, and any Hyprland desktop with **Quickshell 0.3+**, **Node 22.13+**, **Git**, and **Qt6 SVG**.
 
 ```sh
@@ -44,15 +66,25 @@ t3-pet help                # CLI + Hyprland keybind commands (next, toggle, quie
 
 ## How it works
 
+Linux runs directly in Quickshell; macOS and Windows run the same QML UI and Node backend inside a small Qt 6 wrapper (`desktop/`).
+
 T3 Pet reads T3 Code's local SQLite database read-only and mirrors T3's sidebar sorting. Context-menu actions (Settle, Snooze, Pin, etc.) call your local T3 server via a short-lived one-minute CLI token that is revoked immediately after use. Nothing leaves your machine except optional sprite downloads.
 
 - `pets/` — bundled CC0 cat sheets (prepared by `tools/import-cats.mjs`)
 - `backend/` — zero-dependency Node reader, T3 actions, and sprite importer
 - `ui/choreo.mjs` — state machine and animation choreography
 - `ui/*.qml` — Quickshell / QtQuick desktop overlay
+- `desktop/` — macOS and Windows Qt 6 wrapper (`node desktop/build.mjs mac-arm64|mac-x64|windows` to build, `desktop/try.mjs` to smoke-test)
 - `test/` — test suite (`node --no-warnings --test test/*.test.mjs`)
 
 ## Uninstall
+
+On macOS and Windows, first turn off **Start when you log in** and choose **Quit** in the pet's menu. Then delete:
+
+- **macOS:** `T3 Pet` in Applications, and `~/Library/Application Support/T3 Pet`
+- **Windows:** `T3 Pet` in `%LOCALAPPDATA%\Programs`, `%LOCALAPPDATA%\T3 Pet`, and its Start menu shortcut
+
+On Linux:
 
 ```sh
 t3-pet stop && t3-pet autostart off
@@ -67,4 +99,5 @@ This is an unofficial community companion and is not affiliated with or endorsed
 - **Code & docs:** licensed under the **MIT + NO CLAUDE License (`MITNC-1.0`)** — see [LICENSE](LICENSE).
 - **Cats (`pets/`):** [Pet Cats Pack](https://luizmelo.itch.io/pet-cat-pack) by LuizMelo, released under CC0 — see [pets/LICENSE.txt](pets/LICENSE.txt). They are the only companions bundled in this repository.
 - **Optional Pokémon sprites (downloaded on demand, never bundled):** Dungeon sprites from the [PMD Sprite Repository](https://sprites.pmdcollab.org) (CC BY-NC 4.0 unless marked as Chunsoft's; each downloaded folder includes `credits.txt`) and Battle sprites from the [PokéAPI sprite collection](https://github.com/PokeAPI/sprites). Pokémon belongs to Nintendo, Game Freak, and Creatures.
+- **In the macOS and Windows apps:** [Qt](https://www.qt.io) (LGPL 3) and [Node.js](https://nodejs.org) (MIT); see [desktop/licenses](desktop/licenses/README.txt).
 - **Icons:** UI icons from [Lucide](https://lucide.dev) (ISC); provider logos in `icons/` belong to their respective owners.

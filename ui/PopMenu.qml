@@ -97,34 +97,41 @@ Item {
                     Component {
                         id: choices
                         Item {
-                            height: 34
+                            id: choiceRow
+                            // Long names, such as "Built-in Retina Display", go under the label instead of over it.
+                            readonly property real needed: [...buttons.children].reduce((sum, b) => sum + (b.width ? b.width + 2 : 0), 0)
+                            readonly property bool fits: needed < width - choicesLabel.x - choicesLabel.implicitWidth - 8
+                            height: fits ? 34 : 34 + buttons.height + 4
                             Icon {
                                 x: 9
-                                anchors.verticalCenter: parent.verticalCenter
+                                y: (34 - height) / 2
                                 name: slot.modelData.icon
                             }
                             Label {
+                                id: choicesLabel
                                 x: 35
-                                height: parent.height
+                                height: 34
                                 text: slot.modelData.label
                             }
-                            Row {
-                                anchors.right: parent.right
-                                anchors.rightMargin: 5
-                                anchors.verticalCenter: parent.verticalCenter
+                            Flow {
+                                id: buttons
+                                x: choiceRow.fits ? parent.width - width - 3 : 28
+                                y: choiceRow.fits ? 4 : 32
+                                width: choiceRow.fits ? choiceRow.needed : parent.width - 33
                                 spacing: 2
                                 Repeater {
                                     model: slot.modelData.choices
                                     Rectangle {
                                         id: choice
                                         required property var modelData
-                                        width: Math.max(28, choiceLabel.implicitWidth + 14)
+                                        width: Math.min(choiceRow.width - 33, Math.max(28, choiceLabel.implicitWidth + 14))
                                         height: 26
                                         radius: 6
                                         color: modelData.on ? Theme.press : choiceArea.containsMouse ? Theme.hover : "transparent"
                                         Label {
                                             id: choiceLabel
                                             anchors.centerIn: parent
+                                            width: Math.min(implicitWidth, choice.width - 10)
                                             text: choice.modelData.label
                                             size: 12
                                             color: choice.modelData.on ? Theme.text : Theme.textDim

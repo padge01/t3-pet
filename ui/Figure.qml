@@ -101,7 +101,7 @@ Item {
     }
 
     function pathOf(file: string): string {
-        return "file://" + (file.startsWith("/") ? file : (sheet.folder || folder) + "/" + sheet.id + "/" + file);
+        return PetState.fileUrl(/^(\/|[A-Za-z]:)/.test(file) ? file : (sheet.folder || folder) + "/" + sheet.id + "/" + file);
     }
 
     Item {

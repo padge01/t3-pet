@@ -11,6 +11,14 @@ import { promisify } from "node:util";
 import { CUSTOM_DIR, CONFIG_HOME, T3_USERDATA, findOnPath, readJson, t3App, t3Cli } from "./paths.mjs";
 
 const run = promisify(execFile);
+const system = process.platform;
+
+/** What opens a link or a folder the way a double click would. */
+export function opener(target, on = system) {
+  if (on === "darwin") return ["open", [target]];
+  if (on === "win32") return ["rundll32.exe", ["url.dll,FileProtocolHandler", target]];
+  return ["xdg-open", [target]];
+}
 
 function appEnv() {
   const env = { ...process.env };
@@ -30,7 +38,7 @@ export function threadLink(threadId) {
 
 function launch(command, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { detached: true, stdio: "ignore", env: appEnv() });
+    const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true, env: appEnv() });
     child.once("error", reject);
     child.once("spawn", () => {
       child.unref();
@@ -41,13 +49,13 @@ function launch(command, args) {
 
 export async function openUrl(url) {
   if (!/^https:\/\//.test(url)) throw new Error("Only https links can be opened.");
-  await launch("xdg-open", [url]);
+  await launch(...opener(url));
 }
 
 /** The folder for your own GIFs, in the file manager. */
 export async function openCompanionFolder() {
   fs.mkdirSync(CUSTOM_DIR, { recursive: true });
-  await launch("xdg-open", [CUSTOM_DIR]);
+  await launch(...opener(CUSTOM_DIR));
 }
 
 /**
@@ -70,6 +78,7 @@ function serverRunning() {
 
 export async function openThread(threadId) {
   const link = threadLink(threadId);
+  if (system !== "linux") return openElsewhere(link);
   const window = await t3Window();
   if (window && !link) return focusT3();
   if ((window || serverRunning()) && !canHandOff()) {
@@ -81,6 +90,20 @@ export async function openThread(threadId) {
   else if (link && findOnPath("xdg-open")) await launch("xdg-open", [link]);
   else throw new Error("T3 Code was not found on this computer.");
   await focusT3();
+}
+
+/** macOS and Windows hand a link to the running T3 and bring it to the front by themselves. */
+async function openElsewhere(link) {
+  if (link) return launch(...opener(link));
+  if (system === "darwin") {
+    await run("open", ["-b", "com.t3tools.t3code"]).catch(() => {
+      throw new Error("T3 Code was not found on this computer.");
+    });
+    return;
+  }
+  const app = t3App();
+  if (!app) throw new Error("T3 Code was not found on this computer.");
+  await launch(app, []);
 }
 
 function hypr(command) {
@@ -106,6 +129,7 @@ async function t3Window() {
 }
 
 export async function focusT3() {
+  if (system !== "linux") return openElsewhere("");
   const win = await t3Window();
   if (!win) return;
   // Hyprland with a Lua config takes the first form, classic hyprland.conf the second.
@@ -113,14 +137,26 @@ export async function focusT3() {
   if (!/^ok/.test(lua.trim())) await hypr(`dispatch focuswindow address:${win.address}`).catch(() => "");
 }
 
-const cliEnv = () => ({ ...process.env, NO_COLOR: "1" });
+/** Builds a cmd.exe invocation for Windows .cmd/.bat scripts without shell:true. */
+export function winCmdInvocation(cli, args, comspec = process.env.ComSpec || "cmd.exe") {
+  const quote = (word) => {
+    const text = String(word);
+    if (/[\0\r\n"%]/.test(text)) throw new Error("Refusing to pass unsafe characters to Windows command shell.");
+    return `"${text}"`;
+  };
+  return [comspec, ["/d", "/s", "/c", `"${[cli, ...args].map(quote).join(" ")}"`]];
+}
+
+/** Runs T3's command line. On Windows, .cmd wrappers require cmd.exe. */
+function t3(cli, args) {
+  const options = { timeout: 15000, windowsHide: true, env: { ...process.env, NO_COLOR: "1" } };
+  if (system !== "win32" || !/\.(cmd|bat)$/i.test(cli)) return run(cli, args, options);
+  const [comspec, cmdArgs] = winCmdInvocation(cli, args);
+  return run(comspec, cmdArgs, { ...options, windowsVerbatimArguments: true });
+}
 
 async function withSession(cli, use) {
-  const { stdout } = await run(
-    cli,
-    ["auth", "session", "issue", "--scope", "orchestration:read", "--scope", "orchestration:operate", "--ttl", "1m", "--label", "T3 Pet", "--json"],
-    { timeout: 15000, env: cliEnv() },
-  );
+  const { stdout } = await t3(cli, ["auth", "session", "issue", "--scope", "orchestration:read", "--scope", "orchestration:operate", "--ttl", "1m", "--label", "T3 Pet", "--json"]);
   const session = JSON.parse(stdout.slice(stdout.indexOf("{")));
   const token = session.token || session.accessToken || session.bearerToken || session.access_token;
   if (!token) throw new Error("T3 Code did not return a session.");
@@ -128,7 +164,7 @@ async function withSession(cli, use) {
     return await use(token);
   } finally {
     const id = session.sessionId || session.id || session.session?.sessionId || session.session?.id;
-    if (id) await run(cli, ["auth", "session", "revoke", String(id)], { timeout: 15000, env: cliEnv() }).catch(() => {});
+    if (id) await t3(cli, ["auth", "session", "revoke", String(id)]).catch(() => {});
   }
 }
 

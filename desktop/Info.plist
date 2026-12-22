@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.padge01.t3-pet</string>
+    <key>CFBundleName</key>
+    <string>T3 Pet</string>
+    <key>CFBundleDisplayName</key>
+    <string>T3 Pet</string>
+    <key>CFBundleExecutable</key>
+    <string>t3-pet</string>
+    <key>CFBundleIconFile</key>
+    <string>t3-pet.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${PROJECT_VERSION}</string>
+    <key>CFBundleVersion</key>
+    <string>${PROJECT_VERSION}</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.4</string>
+    <!-- No Dock icon and no menu bar: only the pet. -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+</dict>
+</plist>

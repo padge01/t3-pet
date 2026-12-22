@@ -236,19 +236,31 @@ Item {
                 root.menuRequested(from.x, from.y);
         }
         onPositionChanged: mouse => {
-            if (!(pressedButtons & Qt.LeftButton) || moved)
+            if (!(pressedButtons & Qt.LeftButton))
                 return;
+            if (moved) {
+                if (!PetState.inQuickshell)
+                    PetState.carryToPointer();
+                return;
+            }
             const at = mapToItem(null, mouse.x, mouse.y);
             if (Math.hypot(at.x - from.x, at.y - from.y) < 5)
                 return;
             moved = true;
             PetState.pickUp(root.screen, Qt.point(root.x + root.wx, root.y), from);
-            handle.Drag.active = true;
+            if (PetState.inQuickshell)
+                handle.Drag.active = true;
         }
         onReleased: mouse => {
-            if (mouse.button === Qt.LeftButton && !moved)
+            if (mouse.button !== Qt.LeftButton)
+                return;
+            if (!moved)
                 root.react("petted");
+            else if (!PetState.inQuickshell)
+                Qt.callLater(PetState.putDown);
         }
+        onCanceled: if (moved && !PetState.inQuickshell)
+            Qt.callLater(PetState.putDown)
     }
 
     Item {

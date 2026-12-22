@@ -1,0 +1,44 @@
+#!/bin/bash
+# Installs or updates T3 Pet on a Mac: downloads the latest release into Applications and opens it.
+# T3_PET_ZIP=<file> installs a zip you built yourself instead.
+set -euo pipefail
+
+main() {
+  local apps=/Applications chip=mac-x64 app new old
+  [[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ]] || chip=mac-arm64
+  [[ -w "$apps" ]] || apps="$HOME/Applications"
+  app="$apps/T3 Pet.app"
+
+  local version; version="$(sw_vers -productVersion)"
+  if [[ "$(printf '14.4\n%s\n' "$version" | sort -t. -k1,1n -k2,2n | head -1)" != 14.4 ]]; then
+    echo "T3 Pet needs macOS 14.4 or later. This Mac has $version." >&2
+    exit 1
+  fi
+  if [[ -e "$app" && "$(defaults read "$app/Contents/Info" CFBundleIdentifier 2>/dev/null)" != com.padge01.t3-pet ]]; then
+    echo "$app is a different app, so nothing was changed." >&2
+    exit 1
+  fi
+
+  # Unpacked next to where it will live, so that putting it in place is quick and cannot stop halfway.
+  mkdir -p "$apps"
+  work="$(mktemp -d "$apps/.t3-pet.XXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+  if [[ -z "${T3_PET_ZIP:-}" ]]; then
+    echo "Downloading T3 Pet..."
+    curl -fL --progress-bar -o "$work/pet.zip" "https://github.com/padge01/t3-pet/releases/latest/download/T3-Pet-$chip.zip"
+  fi
+  ditto -xk "${T3_PET_ZIP:-$work/pet.zip}" "$work/new"
+  new="$work/new/T3 Pet.app" old="$work/old.app"
+  codesign --verify --deep "$new"
+
+  if [[ -e "$app" ]]; then
+    "$app/Contents/MacOS/t3-pet" stop >/dev/null 2>&1 || true
+    sleep 1
+    mv "$app" "$old"
+  fi
+  mv "$new" "$app" || { [[ ! -e "$old" ]] || mv "$old" "$app"; exit 1; }
+  [[ -n "${T3_PET_NO_START:-}" ]] || open "$app"
+  echo "Installed in $apps. Right-click the pet for its menu."
+}
+
+main

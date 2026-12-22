@@ -1,0 +1,93 @@
+# Builds the Mac and Windows apps, tries them on real machines, and attaches them to a release when a version is tagged.
+name: Desktop apps
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: mac-arm64, os: macos-26 }
+          - { target: mac-x64, os: macos-26-intel }
+          - { target: windows, os: windows-latest }
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Ninja
+        run: command -v ninja || brew install ninja || choco install ninja -y
+      - name: Test backend & choreography
+        run: node --no-warnings --test test/*.test.mjs
+      - name: Build
+        run: node desktop/build.mjs ${{ matrix.target }}
+      - name: Smoke test
+        run: |
+          node desktop/build.mjs ${{ matrix.target }} --testing
+          node desktop/try.mjs ${{ matrix.target }}
+      - name: Verify macOS install
+        if: runner.os == 'macOS'
+        run: |
+          export T3_PET_ZIP="$PWD/desktop/.build/out/T3-Pet-${{ matrix.target }}.zip"
+          for time in first second; do ./install.sh; sleep 5; done
+          "/Applications/T3 Pet.app/Contents/MacOS/t3-pet" stop
+          cat "$HOME/Library/Application Support/T3 Pet/log.txt"
+      - name: Verify Windows install
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:T3_PET_ZIP = "$PWD\desktop\.build\out\T3-Pet-windows.zip"
+          foreach ($time in 1, 2) { Get-Content -Raw desktop/install-windows.ps1 | Invoke-Expression; Start-Sleep 5 }
+          $app = "$env:LOCALAPPDATA\Programs\T3 Pet\t3-pet.exe"
+          $stop = Start-Process -Wait -PassThru $app stop
+          if ($stop.ExitCode) { throw 'It was not running.' }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\T3 Pet.lnk")) { throw 'No Start menu shortcut.' }
+          Get-Content "$env:LOCALAPPDATA\T3 Pet\log.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: T3-Pet-${{ matrix.target }}
+          path: desktop/.build/out/*.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-${{ matrix.target }}
+          path: desktop/.build/pictures
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: T3-Pet-*
+          merge-multiple: true
+      - run: gh release view "$TAG" || gh release create "$TAG" --title "T3 Pet ${TAG#v}" --generate-notes
+      - run: gh release upload "$TAG" T3-Pet-*.zip --clobber

@@ -1,0 +1,3 @@
+# Quickshell finds these by itself; plain Qt has to be told.
+singleton PetState PetState.qml
+singleton Theme Theme.qml

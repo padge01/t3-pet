@@ -11,11 +11,19 @@ Singleton {
 
     readonly property string home: Quickshell.env("HOME")
     readonly property string appDir: Quickshell.shellDir
-    readonly property string appUrl: "file://" + appDir
+    readonly property string appUrl: fileUrl(appDir)
     readonly property string cli: appDir + "/backend/cli.mjs"
     readonly property string node: Quickshell.env("T3_PET_NODE") || "node"
-    readonly property string spriteDir: (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/t3-pet/sprites"
-    readonly property string prefsPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/t3-pet/prefs.json"
+    // The Mac and Windows app says where its folders are.
+    readonly property string spriteDir: (Quickshell.env("T3_PET_DATA") || (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/t3-pet") + "/sprites"
+    readonly property string prefsPath: (Quickshell.env("T3_PET_STATE") || (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/t3-pet") + "/prefs.json"
+    // Otherwise it runs in the app for macOS and Windows, which can say where the pointer is.
+    readonly property bool inQuickshell: typeof Quickshell.pointer !== "function"
+
+    function fileUrl(path: string): string {
+        const url = encodeURI(path.replace(/\\/g, "/")).replace(/#/g, "%23").replace(/\?/g, "%3F");
+        return (url.startsWith("/") ? "file://" : "file:///") + url;
+    }
 
     // --- Preferences ---
 
@@ -278,6 +286,14 @@ Singleton {
         carried = Qt.point(screen.x + x + grip.x, screen.y + y + grip.y);
     }
 
+    // macOS and Windows keep sending the pointer to the window a drag began on, wherever it goes.
+    function carryToPointer(): void {
+        const at = Quickshell.pointer();
+        const screen = Quickshell.screens.find(s => at.x >= s.x && at.x < s.x + s.width && at.y >= s.y && at.y < s.y + s.height);
+        if (screen)
+            carryTo(screen, at.x - screen.x, at.y - screen.y);
+    }
+
     // Onto another screen, at the edge nearest to where the pointer last was.
     function carryOnto(screen: var): void {
         const x = carried.x - grip.x - screen.x;
@@ -361,11 +377,11 @@ Singleton {
         if (fetching)
             return;
         fetching = pick || "starters";
-        backend(["add", ...ids], code => {
+        backend(["add", ...ids], (code, out, err) => {
             fetching = "";
             spriteIndex.reload();
             if (code !== 0)
-                say("That could not be downloaded. Check your connection.");
+                say(/needs Git/.test(err) ? err.trim() : "That could not be downloaded. Check your connection.");
             else if (pick)
                 set({
                     companion: pick
