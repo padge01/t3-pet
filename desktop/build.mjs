@@ -23,7 +23,14 @@ const work = path.join(here, ".build");
 const deps = path.join(work, `deps-${target}`);
 const build = path.join(work, testing ? `${target}-testing` : target);
 const out = path.join(work, testing ? "out-testing" : "out");
-const cmake = (...options) => execFileSync("cmake", options, { stdio: "inherit" });
+const env = { ...process.env };
+if (target === "windows" && process.platform === "win32") {
+  // Qt's llvm-mingw host tools (moc.exe, rcc.exe) need the bundled mingw runtime DLLs on PATH.
+  const pathKey = Object.keys(env).find((key) => key.toLowerCase() === "path") || "PATH";
+  const dllDirs = [path.join(deps, "compiler/x86_64-w64-mingw32/bin"), path.join(deps, "compiler/bin"), path.join(deps, "qt/bin")];
+  env[pathKey] = [...dllDirs, env[pathKey]].filter(Boolean).join(path.delimiter);
+}
+const cmake = (...options) => execFileSync("cmake", options, { stdio: "inherit", env });
 
 await getDeps(target, deps);
 const options = [`-DCMAKE_PREFIX_PATH=${path.join(deps, "qt")}`, `-DTESTING=${testing ? "ON" : "OFF"}`];
