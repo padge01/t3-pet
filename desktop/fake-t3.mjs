@@ -1,6 +1,7 @@
 // For try.mjs: something that takes t3code:// links and writes them down, on a computer without T3 Code.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const quiet = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
@@ -21,23 +22,29 @@ function onWindows(folder, file) {
   return () => execFileSync("reg", ["delete", KEY, "/f"], quiet);
 }
 
-function onMac(folder, file) {
+function onMac(file) {
   const who = `ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("t3code://x")).isNil()`;
   if (execFileSync("osascript", ["-l", "JavaScript", "-e", who], quiet).trim() !== "true") return null;
   const register = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+  // macOS does not look for apps in temporary folders.
+  const folder = fs.mkdtempSync(path.join(os.homedir(), "Library/Caches/t3-pet-"));
   const app = path.join(folder, "Fake T3.app");
   const plist = path.join(app, "Contents/Info.plist");
   execFileSync("osacompile", ["-o", app, "-e", `on open location link\ndo shell script "printf %s " & quoted form of link & " > " & quoted form of ${JSON.stringify(file)}\nend open location`], quiet);
   execFileSync("plutil", ["-replace", "CFBundleIdentifier", "-string", "com.padge01.t3-pet.fake-t3", plist], quiet);
+  execFileSync("plutil", ["-replace", "LSUIElement", "-bool", "true", plist], quiet);
   execFileSync("plutil", ["-replace", "CFBundleURLTypes", "-json", '[{"CFBundleURLName":"T3","CFBundleURLSchemes":["t3code"]}]', plist], quiet);
   execFileSync("codesign", ["--force", "--sign", "-", app], quiet);
   execFileSync(register, ["-f", app], quiet);
-  return () => execFileSync(register, ["-u", app], quiet);
+  return () => {
+    execFileSync(register, ["-u", app], quiet);
+    fs.rmSync(folder, { recursive: true, force: true });
+  };
 }
 
 /** Answers with { opened(), remove() }, or null where there is a real T3 Code. */
 export function fakeT3(folder) {
   const file = path.join(folder, "opened.txt");
-  const remove = process.platform === "win32" ? onWindows(folder, file) : process.platform === "darwin" ? onMac(folder, file) : null;
+  const remove = process.platform === "win32" ? onWindows(folder, file) : process.platform === "darwin" ? onMac(file) : null;
   return remove && { opened: () => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""), remove };
 }
