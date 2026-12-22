@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { ACTIVITIES, NEED_EMOTE, castHelpers, helperPlan, plan, reaction, resolveAnim, battlePose, battleTime } from "../ui/choreo.mjs";
+import { ACTIVITIES, NEED_EMOTE, castHelpers, helperPlaces, helperPlan, plan, reaction, resolveAnim, battlePose, battleTime } from "../ui/choreo.mjs";
 
 const emotes = JSON.parse(fs.readFileSync(new URL("../emotes/index.json", import.meta.url)));
 let seed = 7;
@@ -61,6 +61,30 @@ test("helpers get different Pokémon, never the leader, and keep them", () => {
   assert.ok(!cast.some((c) => c.sprite === "0001"));
   assert.deepEqual(castHelpers(helpers, ids, "0001"), cast);
   assert.deepEqual(castHelpers(helpers, ["0001"], "0001"), []);
+});
+
+test("you choose how many helpers get a companion", () => {
+  const helpers = ["a", "b", "c", "d", "e"].map((id) => ({ id, activity: "command" }));
+  const ids = ["0001", "0004", "0007"];
+  assert.deepEqual(castHelpers(helpers, ids, "0001", 0), []);
+  assert.equal(castHelpers(helpers, ids, "0001", 1).length, 1);
+  const all = castHelpers(helpers, ids, "0001", Infinity);
+  assert.deepEqual(all.map((c) => c.id), ["a", "b", "c", "d", "e"]);
+  assert.equal(new Set(all.map((c) => c.sprite)).size, 2, "both are used before any comes twice");
+});
+
+test("helpers stand on both sides, and stay on the screen however many there are", () => {
+  assert.deepEqual(helperPlaces(4, 50, 900, 900), [50, -50, 100, -100]);
+  assert.deepEqual(helperPlaces(3, 50, 900, 20), [-50, -100, -150], "in the right corner they line up on the left");
+  assert.deepEqual(helperPlaces(3, 50, 0, 900), [50, 100, 150]);
+  assert.deepEqual(helperPlaces(0, 50, 900, 900), []);
+  for (const [left, right] of [[900, 900], [1700, 60], [10, 400], [0, 0]]) {
+    for (let count = 1; count <= 128; count++) {
+      const places = helperPlaces(count, 90, left, right);
+      assert.equal(new Set(places).size, left + right ? count : 1);
+      assert.ok(places.every((at) => at >= -left - 0.001 && at <= right + 0.001), `${count} in ${left}+${right}`);
+    }
+  }
 });
 
 test("reactions and helper plans are playable", () => {

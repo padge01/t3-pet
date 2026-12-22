@@ -186,11 +186,12 @@ export function helperPlan(ctx) {
   return p.helper(ctx, p.side(ctx));
 }
 
-/** Gives each helper its own companion for as long as it runs. */
+/** Gives each helper its own companion for as long as it runs. With more helpers than companions, some look alike. */
 export function castHelpers(helpers, spriteIds, leaderId, limit = 3) {
   const pool = spriteIds.filter((id) => id !== leaderId);
   const taken = new Set();
-  return helpers.slice(0, Math.min(limit, pool.length)).map((helper) => {
+  return (pool.length ? helpers.slice(0, limit) : []).map((helper) => {
+    if (taken.size === pool.length) taken.clear();
     let hash = 0;
     for (const ch of helper.id) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
     let index = hash % pool.length;
@@ -198,6 +199,23 @@ export function castHelpers(helpers, spriteIds, leaderId, limit = 3) {
     taken.add(index);
     return { id: helper.id, sprite: pool[index], activity: helper.activity };
   });
+}
+
+/**
+ * Where helpers stand, as distances from the leader: right, left, further right and so on.
+ * A side with no room left passes its helpers to the other, and they stand closer together when both are full.
+ */
+export function helperPlaces(count, spacing, leftRoom, rightRoom) {
+  const left = Math.max(0, leftRoom);
+  const right = Math.max(0, rightRoom);
+  const step = Math.min(spacing, (left + right) / (count + 1));
+  const places = [];
+  for (let l = 1, r = 1; places.length < count; ) {
+    const fitsLeft = l * step <= left;
+    const fitsRight = r * step <= right;
+    places.push(fitsLeft && (l < r || !fitsRight) ? -step * l++ : step * r++);
+  }
+  return places;
 }
 
 // --- Battle style procedural moves ---

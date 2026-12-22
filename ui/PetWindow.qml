@@ -279,6 +279,7 @@ PanelWindow {
         if (PetState.sprite?.battle && PetState.sprite?.anims)
             items.push(choiceRow("Style", "brush", "style", [["Battle", "battle"], ["Dungeon", "dungeon"]]));
         items.push(choiceRow("Size", "size", "size", [["S", 3], ["M", 4], ["L", 5], ["XL", 7]]));
+        items.push(choiceRow("Subagents", "paw", "helpers", [["Off", 0], ["1", 1], ["3", 3], ["All", "all"]]));
         if (Quickshell.screens.length > 1)
             items.push({
                 label: "Screen",

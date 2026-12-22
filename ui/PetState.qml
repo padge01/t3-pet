@@ -34,6 +34,7 @@ Singleton {
             footX: -1,
             footY: -1,
             size: 4,
+            helpers: 3, // how many subagents get a companion of their own, or "all"
             wander: true,
             announce: true,
             pinned: false,
@@ -345,7 +346,7 @@ Singleton {
     // Until every list has been read, wait for the chosen one rather than flash another companion.
     readonly property var sprite: everyone.find(s => s.id === prefs.companion) || (catsRead && spritesRead && extrasRead ? everyone[0] : null) || null
     readonly property var allHelpers: [...shelf.needs, ...shelf.working].reduce((all, row) => all.concat(row.helpers), [])
-    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" || !sprites.length ? cats : sprites).map(s => s.id), prefs.companion)
+    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" || !sprites.length ? cats : sprites).map(s => s.id), prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
 
     function spriteById(id: string): var {
         return [...sprites, ...cats].find(s => s.id === id) || null;

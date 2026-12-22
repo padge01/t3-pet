@@ -18,11 +18,18 @@ Item {
     readonly property var body: PetState.bodyOf(PetState.sprite)
     readonly property var hitBox: Qt.rect(wx + body.l * px - 6, body.t * px - 6, (body.r - body.l) * px + 12, (body.b - body.t) * px + 12)
     // The whole group, so pointing at anyone in it makes everyone stand still.
-    readonly property int helpersShown: PetState.prefs.quiet || dragging ? 0 : PetState.cast.length
     readonly property real spacing: (body.r - body.l + 5) * px * 0.86
+    readonly property real range: Math.max(0, Math.min(26 * px, leftRoom, rightRoom))
+    // The helpers with their places, together, so each one appears where it belongs.
+    readonly property var team: {
+        const stroll = PetState.prefs.wander ? range : 0;
+        const places = Choreo.helperPlaces(PetState.cast.length, spacing, leftRoom - stroll, rightRoom - stroll);
+        return PetState.cast.map((c, i) => Object.assign({ place: places[i] }, c));
+    }
     readonly property var groupBox: {
-        const left = helpersShown >= 2 ? spacing : 0;
-        const right = helpersShown >= 3 ? 2 * spacing : helpersShown >= 1 ? spacing : 0;
+        const places = PetState.prefs.quiet || dragging ? [] : team.map(c => c.place);
+        const left = -Math.min(0, ...places);
+        const right = Math.max(0, ...places);
         return Qt.rect(hitBox.x - left, hitBox.y, hitBox.width + left + right, hitBox.height);
     }
     readonly property real headY: body.t * px
@@ -53,7 +60,7 @@ Item {
             wander: PetState.prefs.wander,
             watched: watched,
             x: wx,
-            range: Math.max(0, Math.min(26 * px, leftRoom, rightRoom)),
+            range: range,
             rand: Math.random
         };
     }
@@ -173,20 +180,19 @@ Item {
     Repeater {
         // Keyed by helper, so one starting or stopping leaves the others where they stand.
         model: ScriptModel {
-            values: PetState.cast.map(c => c.id)
+            values: root.team.map(c => c.id)
         }
 
         Buddy {
-            required property int index
             required property string modelData
-            readonly property var role: PetState.cast.find(c => c.id === modelData) ?? null
+            readonly property var role: root.team.find(c => c.id === modelData) ?? null
 
             sheet: role ? PetState.spriteById(role.sprite) : null
             activity: role?.activity ?? "thinking"
             px: PetState.pixel(sheet, root.density, 1)
             density: root.density
             leaderX: root.wx
-            slot: [1, -1, 2][index] * root.spacing
+            slot: role?.place ?? 0
             visible: !root.dragging && !PetState.prefs.quiet
             onClicked: PetState.open(PetState.helpersById[modelData]?.threadId ?? "")
             onMenuRequested: (x, y) => root.helperMenuRequested(PetState.helpersById[modelData], x, y)
