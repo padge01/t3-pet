@@ -8,6 +8,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { fakeT3 } from "./fake-t3.mjs";
 
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -64,6 +65,7 @@ async function until(what, check) {
 
 fs.rmSync(pictures, { recursive: true, force: true });
 fs.mkdirSync(pictures, { recursive: true });
+const t3 = fakeT3(home);
 const pet = spawn(program, [], { env, stdio: "ignore" });
 const ended = new Promise((resolve) => pet.once("exit", resolve));
 try {
@@ -75,6 +77,14 @@ try {
 
   const first = await shot("idle");
   await until("it moves by itself", async () => !(await shot("moving")).equals(first));
+
+  if (t3) {
+    // The badge that counts finished threads opens the first of them.
+    await ask("press", 674, 410);
+    await ask("release", 674, 410);
+    await until("a click opens the thread in T3 Code", () => t3.opened() === "t3code://threads/env/done");
+    await ask("move", 60, 60);
+  } else console.log("--  opening a thread was not tried");
 
   await ask("move", 600, 485);
   await sleep(1500);
@@ -106,6 +116,7 @@ try {
   console.log("ok  its log is empty");
 } finally {
   pet.kill();
+  t3?.remove();
   const log = path.join(state, "log.txt");
   if (fs.existsSync(log)) fs.copyFileSync(log, path.join(pictures, "log.txt"));
   db.close();
