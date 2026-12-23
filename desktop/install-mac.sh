@@ -33,12 +33,15 @@ main() {
 
   if [[ -e "$app" ]]; then
     "$app/Contents/MacOS/t3-pet" stop >/dev/null 2>&1 || true
-    sleep 1
+    for _ in {1..20}; do pgrep -f "^$app/Contents/MacOS/t3-pet" >/dev/null || break; sleep 0.5; done
     mv "$app" "$old"
   fi
   mv "$new" "$app" || { [[ ! -e "$old" ]] || mv "$old" "$app"; exit 1; }
-  [[ -n "${T3_PET_NO_START:-}" ]] || open "$app"
   echo "Installed in $apps. Right-click the pet for its menu."
+  [[ -z "${T3_PET_NO_START:-}" ]] || return 0
+  # Just after the old one has closed, macOS can refuse to open the new one for a moment.
+  for _ in {1..10}; do ! open "$app" 2>/dev/null || return 0; sleep 1; done
+  echo "macOS did not open it. Open T3 Pet from $apps yourself."
 }
 
 main
