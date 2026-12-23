@@ -10,22 +10,22 @@
 import { DatabaseSync } from "node:sqlite";
 
 const T = (name) => `orchestration_v2_projection_${name}`;
-const RUNNING = new Set(["preparing", "starting", "running", "waiting"]);
+export const RUNNING = new Set(["preparing", "starting", "running", "waiting"]);
 const ACTIVE_SQL = "('preparing','starting','running','waiting','queued')";
 const RECENT_MS = 6 * 60 * 60 * 1000;
 const MAX_SHELF_ROWS = 12;
 
 export const SECTIONS = ["needs", "unread", "working", "recent", "settled", "snoozed"];
 
-const PROVIDERS = { antigravity: "Antigravity", claudeAgent: "Claude", codex: "Codex" };
+export const PROVIDERS = { antigravity: "Antigravity", claudeAgent: "Claude", codex: "Codex" };
 
-const ms = (value) => {
+export const ms = (value) => {
   if (value === null || value === undefined || value === "") return 0;
   const parsed = typeof value === "number" ? value : Date.parse(value);
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const clean = (value, max = 140) => {
+export const clean = (value, max = 140) => {
   if (typeof value !== "string") return "";
   const text = value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -80,7 +80,7 @@ export const ACTIVITY_LABEL = {
   queued: "Queued",
 };
 
-const NEEDS_LABEL = {
+export const NEEDS_LABEL = {
   approval: "Needs your approval",
   input: "Has a question for you",
   request: "Guest is asking to join in",
@@ -138,7 +138,8 @@ export function openDb(file) {
   return new DatabaseSync(file, { readOnly: true, timeout: 400 });
 }
 
-export function readState(db, now = Date.now()) {
+/** The threads of this computer, one row each. */
+export function readRows(db, now = Date.now()) {
   const all = (sql, ...args) => db.prepare(sql).all(...args);
   const threads = all(
     `SELECT thread_id, project_id, title, default_provider, active_provider_thread_id, updated_at, payload_json
@@ -277,8 +278,10 @@ export function readState(db, now = Date.now()) {
     });
   }
 
-  return summarise(rows, now);
+  return rows;
 }
+
+export const readState = (db, now = Date.now()) => summarise(readRows(db, now), now);
 
 export function summarise(rows, now) {
   const shelf = Object.fromEntries(SECTIONS.map((name) => [name, rows.filter((r) => r.section === name)]));

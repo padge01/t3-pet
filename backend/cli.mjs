@@ -2,11 +2,12 @@
 // Entry point for everything the pet's interface asks of the system.
 import fs from "node:fs";
 import path from "node:path";
-import { openCompanionFolder, changeThreads, focusT3, openThread, openUrl, threadLink } from "./actions.mjs";
+import { codeFrom, openCompanionFolder, changeThreads, focusT3, openThread, openUrl, threadLink } from "./actions.mjs";
+import { Computers, Linked, addComputer, addKnown, knownComputer, linkedComputers, removeComputer } from "./computers.mjs";
 import { readGif, standing } from "./gif.mjs";
 import { CUSTOM_DIR, PREFS_PATH, T3_DB, T3_USERDATA, readJson, writeJsonAtomic } from "./paths.mjs";
 import { addSprites } from "./sprites.mjs";
-import { openDb, readState } from "./state.mjs";
+import { openDb, readRows, readState, summarise } from "./state.mjs";
 
 const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 
@@ -17,6 +18,20 @@ async function watch() {
   let version = -1;
   let last = "";
   let checked = 0;
+  let here = [];
+  let linked = [];
+  const computers = new Computers();
+  const others = new Linked(codeFrom, () => (computers.dirty = true));
+  const tell = (value) => {
+    const text = JSON.stringify(value);
+    if (text !== last) process.stdout.write(`${text}\n`);
+    last = text;
+  };
+  const tellAll = (now) => {
+    computers.dirty = false;
+    checked = now;
+    tell({ ...summarise([...here, ...computers.rows(now)], now), computers: computers.list(), linked });
+  };
   const close = () => {
     try {
       db?.close();
@@ -28,6 +43,7 @@ async function watch() {
   };
   process.stdout.on("error", () => process.exit(0));
   for (;;) {
+    computers.refresh();
     try {
       const stat = fs.statSync(T3_DB);
       if (db && stat.ino !== inode) close();
@@ -39,19 +55,22 @@ async function watch() {
       const next = db.prepare("PRAGMA data_version").get().data_version;
       // Snoozes end without a write, so look again every 20 seconds regardless.
       if (next !== version || now - checked > 20000) {
+        here = readRows(db, now);
         version = next;
-        checked = now;
-        const text = JSON.stringify(readState(db, now));
-        if (text !== last) process.stdout.write(`${text}\n`);
-        last = text;
+        computers.dirty = true;
+      }
+      if (computers.dirty) {
+        linked = others.look(linkedComputers(db), now);
+        tellAll(now);
       }
     } catch (error) {
       close();
       // A busy database is normal: keep the last good answer. Only a missing one is worth reporting.
-      const text = fs.existsSync(T3_DB) ? "" : JSON.stringify({ ok: false, reason: "T3 Code has not run on this computer yet." });
-      if (text && text !== last) {
-        process.stdout.write(`${text}\n`);
-        last = text;
+      if (!fs.existsSync(T3_DB)) {
+        here = [];
+        linked = [];
+        if (computers.connections.size) tellAll(Date.now());
+        else tell({ ok: false, reason: "T3 Code has not run on this computer yet.", computers: [], linked });
       }
       if (process.env.T3_PET_DEBUG) console.error(error);
     }
@@ -107,6 +126,18 @@ async function main() {
         return print({ ok: false, message: error.message });
       }
     }
+    case "computer-add":
+      try {
+        const [link = "", which] = args;
+        const known = which && knownComputer(which, fs.existsSync(T3_DB) ? linkedComputers(openDb(T3_DB)) : []);
+        if (which && !known) throw new Error("T3 Code no longer knows that computer. Paste its whole link.");
+        const { id, label } = await (link ? addComputer(link, known) : addKnown(known, codeFrom));
+        return print({ ok: true, id, label });
+      } catch (error) {
+        return print({ ok: false, message: error.message });
+      }
+    case "computer-remove":
+      return removeComputer(args[0] || "");
     case "save-prefs":
       return writeJsonAtomic(PREFS_PATH, { ...readJson(PREFS_PATH, {}), ...JSON.parse(args[0]) });
     case "add":
@@ -114,7 +145,7 @@ async function main() {
     case "where":
       return print({ database: T3_DB, userdata: T3_USERDATA, prefs: PREFS_PATH });
     default:
-      console.error("Usage: cli.mjs watch|state|companions|open|open-url|folder|focus|link|act|save-prefs|add");
+      console.error("Usage: cli.mjs watch|state|companions|open|open-url|folder|focus|link|act|computer-add|computer-remove|save-prefs|add");
       process.exitCode = 2;
   }
 }

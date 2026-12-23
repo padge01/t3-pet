@@ -8,6 +8,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { fakeComputer } from "./fake-computer.mjs";
 import { fakeT3 } from "./fake-t3.mjs";
 
 const run = promisify(execFile);
@@ -33,7 +34,10 @@ db.exec(`PRAGMA journal_mode = WAL;
   CREATE TABLE ${P}turn_items (run_id, type, status, ordinal, payload_json);
   CREATE TABLE ${P}subagents (subagent_id, thread_id, child_thread_id, provider, status, started_at, payload_json);
   CREATE TABLE ${P}plans (run_id, kind, status);
-  CREATE TABLE ${P}provider_threads (provider_thread_id, payload_json);`);
+  CREATE TABLE ${P}provider_threads (provider_thread_id, payload_json);
+  CREATE TABLE peer_environment_links (environment_id, label, urls_json, access);`);
+const barn = await fakeComputer();
+db.prepare("INSERT INTO peer_environment_links VALUES (?, 'barn', ?, 'full-access')").run(barn.id, JSON.stringify([barn.url]));
 const at = (minutes) => new Date(Date.now() + minutes * 60000).toISOString();
 const thread = (id, title, status, completed, payload = {}) => {
   db.prepare(`INSERT INTO ${P}threads VALUES (?, 'p', ?, 'codex', ?, ?, NULL, NULL, ?)`).run(id, title, `pt-${id}`, at(-1), JSON.stringify({ lineage: {}, lastVisitedAt: at(-60), ...payload }));
@@ -111,16 +115,43 @@ try {
   await until("it stays where it is put down", () => Math.abs(prefs().footX - 300) < 30 && Math.abs(prefs().footY - 215) < 30);
   await sleep(1500);
 
-  // Several settings in one go, then someone's first Pokémon: Companion, part of a name, a click.
+  // Several settings in one go, then another computer. There is no T3 Code here to fetch a code, so it takes one: its name, its code, Add.
   await ask("press", 300, 200, "right");
   await ask("release", 300, 200, "right");
   await sleep(700);
-  for (const [setting, y] of [["wander", 377], ["announce", 409], ["wander", 377]]) {
+  for (const [setting, y] of [["wander", 409], ["announce", 441], ["wander", 409]]) {
     const before = prefs()[setting];
     await ask("press", 340, y);
     await ask("release", 340, y);
     await until(`the menu stays open to change ${setting}`, () => prefs()[setting] === !before);
   }
+  await ask("press", 340, 285);
+  await ask("release", 340, 285);
+  await sleep(500);
+  await ask("press", 400, 269);
+  await ask("release", 400, 269);
+  await sleep(3000);
+  await ask("type", barn.code);
+  await sleep(500);
+  await shot("code");
+  // Between where the button is with two lines of text above it and with three.
+  await ask("press", 660, 364);
+  await ask("release", 660, 364);
+  await until("a code is enough to follow another computer", () => barn.followed() && fs.existsSync(path.join(state, `computers/${barn.id}.json`)));
+  await sleep(1500);
+  await shot("computers");
+  await ask("press", 60, 60);
+  await ask("release", 60, 60);
+  await ask("move", 300, 200);
+  await sleep(1500);
+  await shot("both");
+  await ask("move", 60, 60);
+  await sleep(800);
+
+  // Someone's first Pokémon: Companion, part of a name, a click.
+  await ask("press", 300, 200, "right");
+  await ask("release", 300, 200, "right");
+  await sleep(700);
   await ask("press", 340, 253);
   await ask("release", 340, 253);
   await sleep(700);
@@ -148,6 +179,7 @@ try {
 } finally {
   pet.kill();
   t3?.remove();
+  barn.remove();
   const log = path.join(state, "log.txt");
   if (fs.existsSync(log)) fs.copyFileSync(log, path.join(pictures, "log.txt"));
   db.close();

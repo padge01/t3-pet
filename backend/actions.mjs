@@ -8,6 +8,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { promisify } from "node:util";
+import { markSeen, splitId } from "./computers.mjs";
 import { CUSTOM_DIR, CONFIG_HOME, T3_USERDATA, findOnPath, readJson, t3App, t3Cli } from "./paths.mjs";
 
 const run = promisify(execFile);
@@ -26,10 +27,11 @@ function appEnv() {
   return env;
 }
 
-export function threadLink(threadId) {
-  let environmentId = "";
+export function threadLink(id) {
+  const { computer, thread: threadId } = splitId(id);
+  let environmentId = computer;
   try {
-    environmentId = fs.readFileSync(path.join(T3_USERDATA, "environment-id"), "utf8").trim();
+    environmentId ||= fs.readFileSync(path.join(T3_USERDATA, "environment-id"), "utf8").trim();
   } catch {
     return "";
   }
@@ -155,8 +157,8 @@ function t3(cli, args) {
   return run(comspec, cmdArgs, { ...options, windowsVerbatimArguments: true });
 }
 
-async function withSession(cli, use) {
-  const { stdout } = await t3(cli, ["auth", "session", "issue", "--scope", "orchestration:read", "--scope", "orchestration:operate", "--ttl", "1m", "--label", "T3 Pet", "--json"]);
+async function withSession(cli, scopes, use) {
+  const { stdout } = await t3(cli, ["auth", "session", "issue", ...scopes.flatMap((scope) => ["--scope", scope]), "--ttl", "1m", "--label", "T3 Pet", "--json"]);
   const session = JSON.parse(stdout.slice(stdout.indexOf("{")));
   const token = session.token || session.accessToken || session.bearerToken || session.access_token;
   if (!token) throw new Error("T3 Code did not return a session.");
@@ -193,7 +195,7 @@ const REFUSED = {
   "thread.mark-unread": "There is no finished run in this thread to mark unread.",
 };
 
-function send(origin, token, command) {
+function send(origin, token, tag, payload) {
   const url = new URL("/ws", origin.replace(/^http/, "ws"));
   url.searchParams.set("orchestrationProtocol", "2");
   return new Promise((resolve, reject) => {
@@ -215,7 +217,7 @@ function send(origin, token, command) {
     socket.onerror = () => finish(new Error("Could not reach T3 Code. Is it running?"));
     socket.onclose = () => finish(new Error("T3 Code closed the connection."));
     socket.onopen = () =>
-      socket.send(JSON.stringify({ _tag: "Request", id: "1", tag: "orchestration.dispatchCommand", payload: command, headers: [] }));
+      socket.send(JSON.stringify({ _tag: "Request", id: "1", tag, payload, headers: [] }));
     socket.onmessage = async (event) => {
       const raw = typeof event.data === "string" ? event.data : await new Response(event.data).text();
       for (const message of [JSON.parse(raw)].flat()) {
@@ -223,7 +225,7 @@ function send(origin, token, command) {
         if (message._tag === "Defect") finish(new Error(failureText(message)));
         if (message._tag !== "Exit") continue;
         if (message.exit?._tag === "Success") finish(null, message.exit.value);
-        else finish(new Error(failureText(message.exit) || REFUSED[command.type] || "T3 Code refused that change."));
+        else finish(new Error(failureText(message.exit) || REFUSED[payload.type] || "T3 Code refused that change."));
       }
     };
   });
@@ -253,13 +255,37 @@ export function commandFor(action, threadId, arg, now = Date.now()) {
   }
 }
 
-export async function changeThreads(action, threadIds, arg) {
-  const commands = threadIds.map((id) => commandFor(action, id, arg));
+function localT3() {
   const cli = t3Cli();
   if (!cli) throw new Error("T3's command line is missing. Open T3 Code once to install it.");
   const origin = readJson(path.join(T3_USERDATA, "server-runtime.json"))?.origin;
   if (!origin) throw new Error("T3 Code is not running.");
-  await withSession(cli, async (token) => {
-    for (const command of commands) await send(origin, token, command);
+  return { cli, origin };
+}
+
+/** Has T3 Code here fetch a one-time code from a computer it is linked to, as it does for its own windows. */
+export async function codeFrom(environmentId) {
+  const { cli, origin } = localT3();
+  const answer = await withSession(cli, ["orchestration:read", "access:write"], (token) => send(origin, token, "peerLinks.pairClient", { environmentId }));
+  if (answer?.type === "credential") return answer.credential;
+  const name = answer?.label || "That computer";
+  const why = {
+    link_access: `T3 Code's link to ${name} has less than full access, so this needs a code.`,
+    version: `T3 Code on ${name} is too old to do this by itself, so this needs a code.`,
+    unreachable: `${name} did not answer T3 Code.`,
+  };
+  throw new Error(why[answer?.reason] || `${name} only lets the pet in with a code.`);
+}
+
+export async function changeThreads(action, ids, arg) {
+  const elsewhere = ids.filter((id) => splitId(id).computer);
+  if (elsewhere.length && action !== "mark-read") throw new Error("The pet can only read threads on your other computers. Open it in T3 Code to change it.");
+  if (elsewhere.length) markSeen(elsewhere);
+  const threadIds = ids.filter((id) => !splitId(id).computer);
+  if (!threadIds.length) return;
+  const commands = threadIds.map((id) => commandFor(action, id, arg));
+  const { cli, origin } = localT3();
+  await withSession(cli, ["orchestration:read", "orchestration:operate"], async (token) => {
+    for (const command of commands) await send(origin, token, "orchestration.dispatchCommand", command);
   });
 }

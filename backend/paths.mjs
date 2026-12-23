@@ -16,6 +16,10 @@ export const STATE_DIR = env.T3_PET_STATE || path.join(xdg("XDG_STATE_HOME", ".l
 export const SPRITES_DIR = path.join(DATA_DIR, "sprites");
 export const CUSTOM_DIR = path.join(DATA_DIR, "companions");
 export const PREFS_PATH = path.join(STATE_DIR, "prefs.json");
+/** One file for each other computer whose threads you see. They hold keys. */
+export const COMPUTERS_DIR = path.join(STATE_DIR, "computers");
+export const REMOVED_PATH = path.join(STATE_DIR, "removed-computers.json");
+export const SEEN_PATH = path.join(STATE_DIR, "seen.json");
 
 export const T3_HOME = env.T3CODE_HOME && path.isAbsolute(env.T3CODE_HOME) ? env.T3CODE_HOME : path.join(home, ".t3");
 export const T3_USERDATA = path.join(T3_HOME, "userdata");
@@ -67,9 +71,9 @@ export function readJson(file, fallback = null) {
   }
 }
 
-export function writeJsonAtomic(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+export function writeJsonAtomic(file, value, mode) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, ...(mode ? { mode: 0o700 } : {}) });
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
+  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, mode ? { mode } : undefined);
   fs.renameSync(tmp, file);
 }

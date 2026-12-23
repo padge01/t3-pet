@@ -93,6 +93,9 @@ Singleton {
     property double now: Date.now()
     property double lastBusyAt: Date.now()
     property var seenRuns: null
+    property var computers: [] // others whose threads show here: { id, label, state }
+    property var linked: [] // others T3 Code here is linked to, but not added yet: { id, label, state }
+    property var heardFrom: ({})
 
     signal announce(var row)
     signal finished
@@ -101,6 +104,8 @@ Singleton {
     readonly property string shownMood: asleep ? "sleep" : mood
 
     function receive(state: var): void {
+        computers = state.computers ?? [];
+        linked = state.linked ?? [];
         if (!state.ok) {
             problem = state.reason || "T3 Code's data could not be read.";
             return;
@@ -127,14 +132,19 @@ Singleton {
             lastBusyAt = now;
 
         // Speak up only about things that changed while running, never about what was there at start.
+        // The same goes for a computer that has only just connected.
+        const heard = {};
+        for (const computer of computers)
+            heard[computer.id] = heardFrom[computer.id] || computer.state === "online";
         const keys = {};
         const fresh = [];
         for (const row of [...state.shelf.needs, ...state.shelf.unread]) {
             const key = row.runId + ":" + row.section + ":" + row.need;
             keys[key] = true;
-            if (seenRuns && !seenRuns[key])
+            if (seenRuns && !seenRuns[key] && (!row.computer || heardFrom[row.computer]))
                 fresh.push(row);
         }
+        heardFrom = heard;
         seenRuns = keys;
         if (fresh.some(row => row.section === "unread"))
             finished();
@@ -264,6 +274,29 @@ Singleton {
         const row = shelf[section]?.[0];
         if (row)
             open(row.threadId);
+    }
+
+    // --- Other computers ---
+
+    property bool pairing: false
+
+    /** `id` is the computer a code is for. Without a link or code, T3 Code fetches one from that computer. */
+    function addComputer(link: string, id: string, done: var): void {
+        if (pairing)
+            return;
+        pairing = true;
+        backend(["computer-add", link, id], (code, out) => {
+            pairing = false;
+            let result = null;
+            try {
+                result = JSON.parse(out);
+            } catch (e) {}
+            done(result?.ok ? "" : result?.message || "That computer could not be added.");
+        });
+    }
+
+    function removeComputer(id: string): void {
+        backend(["computer-remove", id]);
     }
 
     // --- Being carried ---
@@ -471,6 +504,8 @@ Singleton {
             parts.push((row.section === "settled" ? "Ran " : "Finished ") + elapsed(row.since, " ago", "just now"));
         if (row.project && row.project !== "No project")
             parts.push(row.project);
+        if (row.computerName)
+            parts.push(row.computerName);
         if (row.context >= 70)
             parts.push(row.context + "% context used");
         return parts.map(p => p.trim()).filter(Boolean).join("  ·  ");

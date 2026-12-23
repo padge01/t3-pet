@@ -9,6 +9,7 @@ A desktop companion for [T3 Code](https://t3.codes) on Linux (Hyprland), macOS a
 - **At-a-glance badges:** amber counts threads waiting on you; blue counts threads that finished while you weren't looking. Click a badge to jump straight to the first one.
 - **Hover for your full thread list:** left-click a thread to open it in T3 Code; right-click to settle, snooze, pin, mark as read, open its pull request, or copy its link.
 - **Sub-agents beside the main pet:** active helpers spawn smaller companions with a green badge alongside your main pet and show matching avatars in the list. Point at one to see what it is doing, click it to open its thread. Right-click → **Subagents** picks how many: off, 1, 3 or all of them.
+- **Threads from your other computers:** machines your T3 Code is linked to join the same list and badges by themselves, and a click opens their threads. Right-click → **Other computers** shows them and adds more.
 - **Six CC0 cats included:** meow when a thread needs you, sprint during commands, scratch while thinking, stretch when done, and flop when you hit a usage limit.
 - **Optional Pokémon (1,025 species, 2 styles):** right-click → **Companion** lists them all under the cats. Type any name and click it, or download all 29 starters at once. **Battle** uses Black & White animated sprites with custom hops, lunges, and falls; **Dungeon** uses Mystery Dungeon sprite sheets with drawn animations for every state. Switch in the same window.
 - **Custom GIFs:** right-click → **Companion** → **Add your own GIF** and drop any transparent GIF into the folder that opens.
@@ -64,11 +65,19 @@ t3-pet add snorlax gengar  # download Pokémon by name or Pokédex number
 t3-pet help                # CLI + Hyprland keybind commands (next, toggle, quiet)
 ```
 
+## Threads from your other computers
+
+Computers that T3 Code is linked to with full access (**Settings → Environments → Linked environments**) are added by themselves within a minute. Right-click the pet → **Other computers** shows them and how they are doing.
+
+For any other computer, open **Settings → Sharing & access** in T3 Code over there, press **Create link** and paste the link into that window. It has to lead to an address this computer can reach (T3 Connect, Tailscale or your own network), not `localhost`. If T3 Code only gives you a code, paste the address, a space and the code.
+
+The pet asks for permission to read threads and nothing else, so settling, snoozing and pinning them stays in T3 Code. A computer you remove from the list stays away until you add it again. To end the pet's access for good, also revoke **T3 Pet** under **Sharing & access** on that computer.
+
 ## How it works
 
 Linux runs directly in Quickshell; macOS and Windows run the same QML UI and Node backend inside a small Qt 6 wrapper (`desktop/`).
 
-T3 Pet reads T3 Code's local SQLite database read-only and mirrors T3's sidebar sorting. Context-menu actions (Settle, Snooze, Pin, etc.) call your local T3 server via a short-lived one-minute CLI token that is revoked immediately after use. Nothing leaves your machine except optional sprite downloads.
+T3 Pet reads T3 Code's local SQLite database read-only and mirrors T3's sidebar sorting. Context-menu actions (Settle, Snooze, Pin, etc.) call your local T3 server via a short-lived one-minute CLI token that is revoked immediately after use. Threads of other computers come straight from T3 Code on those computers. Nothing else goes over the network except optional sprite downloads.
 
 - `pets/` — bundled CC0 cat sheets (prepared by `tools/import-cats.mjs`)
 - `backend/` — zero-dependency Node reader, T3 actions, and sprite importer

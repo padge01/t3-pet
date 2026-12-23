@@ -16,10 +16,10 @@ PanelWindow {
     WlrLayershell.namespace: "t3-pet"
     WlrLayershell.layer: PetState.prefs.overFullscreen ? WlrLayer.Overlay : WlrLayer.Top
     // Only the companion search takes typing.
-    WlrLayershell.keyboardFocus: picker.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: picker.open || computers.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
-    readonly property bool modal: companion.dragging || menu.open || picker.open
+    readonly property bool modal: companion.dragging || menu.open || picker.open || computers.open
     mask: modal ? null : clickable
 
     Region {
@@ -87,7 +87,7 @@ PanelWindow {
         density: win.devicePixelRatio
         leftRoom: win.home.x - win.edgeX - 30
         rightRoom: win.width - win.home.x - win.edgeX - 30
-        watched: hovered || (list.shown && !PetState.prefs.pinned) || menu.open || picker.open
+        watched: hovered || (list.shown && !PetState.prefs.pinned) || menu.open || picker.open || computers.open
 
         onMenuRequested: (x, y) => menu.show(win.petMenu(), x, y)
         onHelperMenuRequested: (helper, x, y) => menu.show(win.rowMenu(win.helperRow(helper)), x, y)
@@ -118,7 +118,7 @@ PanelWindow {
         interval: 320
         onTriggered: {
             // A menu opened from a row keeps its list on screen.
-            if (menu.open || picker.open)
+            if (menu.open || picker.open || computers.open)
                 restart();
             else if (!win.wantOpen)
                 win.hoverOpen = false;
@@ -127,7 +127,7 @@ PanelWindow {
 
     SessionList {
         id: list
-        readonly property bool shown: (win.hoverOpen || PetState.prefs.pinned) && !companion.dragging && !picker.open
+        readonly property bool shown: (win.hoverOpen || PetState.prefs.pinned) && !companion.dragging && !picker.open && !computers.open
         readonly property real headTop: companion.y + companion.headY
         readonly property real roomAbove: headTop - 60
         readonly property real roomBelow: win.height - companion.y - 20
@@ -218,6 +218,13 @@ PanelWindow {
         if (row.pr)
             items.push({ label: "Open pull request", icon: "pr", hint: row.pr.number ? "#" + row.pr.number : "", run: () => PetState.openUrl(row.pr.url) });
         items.push("-");
+        // The pet may only read what is on another computer.
+        if (row.computer) {
+            if (row.unread)
+                items.push({ label: "Mark as read", icon: "eye", run: change("mark-read") });
+            items.push({ label: "Copy link", icon: "link", run: () => PetState.copyLink(id) });
+            return items;
+        }
         if (row.unread)
             items.push({ label: "Mark as read", icon: "eye", run: change("mark-read") });
         else if (!row.busy && row.section === "recent")
@@ -273,6 +280,7 @@ PanelWindow {
         const items = [
             { label: "Open T3 Code", icon: "open", run: () => PetState.open("") },
             { label: "Companion", icon: "smile", hint: PetState.sprite?.name ?? "", run: () => picker.show(menu.atX, menu.atY) },
+            { label: "Other computers", icon: "monitor", hint: PetState.computers.length ? String(PetState.computers.length) : "", run: () => computers.show(menu.atX, menu.atY) },
             "-"
         ];
         if (PetState.sprite?.battle && PetState.sprite?.anims)
@@ -306,5 +314,8 @@ PanelWindow {
     Picker {
         id: picker
         density: win.devicePixelRatio
+    }
+    Computers {
+        id: computers
     }
 }
