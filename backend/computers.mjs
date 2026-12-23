@@ -467,6 +467,19 @@ class Connection {
   }
 }
 
+/** This computer, among the ones you switched off in the pet. */
+export const HERE = "here";
+export const shownRows = (rows, hidden) => rows.filter((row) => !hidden.includes(row.computer || HERE));
+
+/** When a file last changed, or 0 without one. */
+export function changedAt(file) {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
 /** Every paired computer. `dirty` says whether anything changed since the last look. */
 export class Computers {
   connections = new Map();
@@ -476,14 +489,7 @@ export class Computers {
 
   /** Notices computers added or removed, and threads marked as read, by another process. */
   refresh() {
-    const stamp = (file) => {
-      try {
-        return fs.statSync(file).mtimeMs;
-      } catch {
-        return 0;
-      }
-    };
-    const folder = stamp(COMPUTERS_DIR);
+    const folder = changedAt(COMPUTERS_DIR);
     if (folder !== this.#folder) {
       this.#folder = folder;
       const saved = new Map(savedComputers().map((c) => [c.id, c]));
@@ -499,7 +505,7 @@ export class Computers {
         this.dirty = true;
       }
     }
-    const at = stamp(SEEN_PATH);
+    const at = changedAt(SEEN_PATH);
     if (at !== this.#seen.at) {
       this.#seen = { at, values: readJson(SEEN_PATH, {}) || {} };
       this.dirty = true;

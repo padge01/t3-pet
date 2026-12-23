@@ -140,6 +140,15 @@ try {
   await until("a code is enough to follow another computer", () => barn.followed() && fs.existsSync(path.join(state, `computers/${barn.id}.json`)));
   await sleep(1500);
   await shot("computers");
+  // This computer and the new one are the first two rows, each with a switch.
+  for (const [who, y] of [[barn.id, 305], ["here", 269], ["here", 269], [barn.id, 305]]) {
+    const before = (prefs().hidden ?? []).includes(who);
+    await ask("press", 640, y);
+    await ask("release", 640, y);
+    await until(`a switch turns ${who === "here" ? "this" : "the other"} computer ${before ? "on" : "off"}`, () => prefs().hidden.includes(who) !== before);
+    if (who === "here" && !before) await sleep(1500);
+    if (who === "here" && !before) await shot("off");
+  }
   await ask("press", 60, 60);
   await ask("release", 60, 60);
   await ask("move", 300, 200);

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { codeFrom, openCompanionFolder, changeThreads, focusT3, openThread, openUrl, threadLink } from "./actions.mjs";
-import { Computers, Linked, addComputer, addKnown, knownComputer, linkedComputers, removeComputer } from "./computers.mjs";
+import { Computers, Linked, addComputer, addKnown, changedAt, knownComputer, linkedComputers, removeComputer, shownRows } from "./computers.mjs";
 import { readGif, standing } from "./gif.mjs";
 import { CUSTOM_DIR, PREFS_PATH, T3_DB, T3_USERDATA, readJson, writeJsonAtomic } from "./paths.mjs";
 import { addSprites } from "./sprites.mjs";
@@ -20,6 +20,8 @@ async function watch() {
   let checked = 0;
   let here = [];
   let linked = [];
+  let hidden = [];
+  let prefsAt = -1;
   const computers = new Computers();
   const others = new Linked(codeFrom, () => (computers.dirty = true));
   const tell = (value) => {
@@ -30,7 +32,7 @@ async function watch() {
   const tellAll = (now) => {
     computers.dirty = false;
     checked = now;
-    tell({ ...summarise([...here, ...computers.rows(now)], now), computers: computers.list(), linked });
+    tell({ ...summarise(shownRows([...here, ...computers.rows(now)], hidden), now), computers: computers.list(), linked, hidden });
   };
   const close = () => {
     try {
@@ -44,6 +46,12 @@ async function watch() {
   process.stdout.on("error", () => process.exit(0));
   for (;;) {
     computers.refresh();
+    if (changedAt(PREFS_PATH) !== prefsAt) {
+      prefsAt = changedAt(PREFS_PATH);
+      const now = readJson(PREFS_PATH, {})?.hidden || [];
+      if (String(now) !== String(hidden)) computers.dirty = true;
+      hidden = now;
+    }
     try {
       const stat = fs.statSync(T3_DB);
       if (db && stat.ino !== inode) close();

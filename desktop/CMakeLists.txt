@@ -1,6 +1,6 @@
 # T3 Pet for macOS and Windows. Linux uses Quickshell and install.sh instead.
 cmake_minimum_required(VERSION 3.24)
-project(t3-pet VERSION 1.2.0 LANGUAGES CXX)
+project(t3-pet VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

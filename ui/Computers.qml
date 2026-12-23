@@ -1,6 +1,6 @@
 import QtQuick
 
-// Other computers whose threads show here too. The ones T3 Code here is linked to come by themselves;
+// Whose threads show here: a switch for each computer. The other ones T3 Code here is linked to come by themselves;
 // any other is added once, with a pairing link.
 Item {
     id: root
@@ -62,6 +62,17 @@ Item {
         });
     }
 
+    // It may get in by itself while the window still asks for its code.
+    Connections {
+        target: PetState
+        function onComputersChanged(): void {
+            if (!root.open || !PetState.computers.some(c => c.id === root.chosen?.id && c.state !== "signed out"))
+                return;
+            root.choose(null);
+            root.problem = "";
+        }
+    }
+
     anchors.fill: parent
     visible: open
 
@@ -96,7 +107,7 @@ Item {
                 height: 30
                 Label {
                     height: parent.height
-                    text: "Other computers"
+                    text: "Computers"
                     size: 14
                     font.weight: Font.DemiBold
                 }
@@ -123,13 +134,15 @@ Item {
             }
 
             Column {
-                visible: PetState.computers.length > 0
+                visible: PetState.machines.length > 0
                 width: parent.width
                 Repeater {
-                    model: PetState.computers
+                    model: PetState.machines
                     Item {
                         id: computer
                         required property var modelData
+                        readonly property bool here: modelData.id === "here"
+                        readonly property bool on: !PetState.hidden.includes(modelData.id)
                         width: parent.width
                         height: 36
                         Icon {
@@ -146,15 +159,17 @@ Item {
                             anchors.rightMargin: 10
                             height: parent.height
                             text: computer.modelData.label
+                            color: computer.on ? Theme.text : Theme.textFaint
                         }
                         Label {
                             id: how
-                            anchors.right: remove.left
-                            anchors.rightMargin: 6
+                            visible: !computer.here
+                            anchors.right: toggle.left
+                            anchors.rightMargin: 10
                             height: parent.height
                             readonly property bool lost: computer.modelData.state === "signed out"
                             text: root.asking === computer.modelData.id ? "Connecting…" : root.states[computer.modelData.state] ?? ""
-                            color: computer.modelData.state === "online" ? Theme.working : lost ? Theme.unread : Theme.textFaint
+                            color: computer.modelData.state === "online" && computer.on ? Theme.working : lost ? Theme.unread : Theme.textFaint
                             size: 12
                             font.weight: lost ? Font.DemiBold : Font.Normal
                             MouseArea {
@@ -165,8 +180,38 @@ Item {
                             }
                         }
                         Rectangle {
+                            id: toggle
+                            anchors.right: remove.left
+                            anchors.rightMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 34
+                            height: 20
+                            radius: 10
+                            color: computer.on ? Theme.unread : Theme.press
+                            Rectangle {
+                                x: computer.on ? 17 : 3
+                                y: 3
+                                width: 14
+                                height: 14
+                                radius: 7
+                                color: computer.on ? Theme.on(Theme.unread) : Theme.textDim
+                                Behavior on x {
+                                    NumberAnimation {
+                                        duration: 120
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -7
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: PetState.showComputer(computer.modelData.id, !computer.on)
+                            }
+                        }
+                        Rectangle {
                             id: remove
                             readonly property bool sure: root.leaving === computer.modelData.id
+                            visible: !computer.here
                             anchors.right: parent.right
                             anchors.rightMargin: -4
                             anchors.verticalCenter: parent.verticalCenter

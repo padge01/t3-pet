@@ -280,7 +280,7 @@ PanelWindow {
         const items = [
             { label: "Open T3 Code", icon: "open", run: () => PetState.open("") },
             { label: "Companion", icon: "smile", hint: PetState.sprite?.name ?? "", run: () => picker.show(menu.atX, menu.atY) },
-            { label: "Other computers", icon: "monitor", hint: PetState.computers.length ? String(PetState.computers.length) : "", run: () => computers.show(menu.atX, menu.atY) },
+            { label: "Computers", icon: "monitor", hint: PetState.machinesOn < PetState.machines.length ? PetState.machinesOn + " of " + PetState.machines.length : PetState.machines.length || "", run: () => computers.show(menu.atX, menu.atY) },
             "-"
         ];
         if (PetState.sprite?.battle && PetState.sprite?.anims)

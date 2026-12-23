@@ -351,7 +351,7 @@ Card {
         Label {
             anchors.fill: parent
             anchors.margins: 14
-            text: PetState.problem || "Nothing running, nothing waiting for you."
+            text: PetState.problem || (PetState.machines.length && !PetState.machinesOn ? "Every computer is switched off." : "Nothing running, nothing waiting for you.")
             color: Theme.textDim
         }
     }

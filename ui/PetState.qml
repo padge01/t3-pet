@@ -39,7 +39,8 @@ Singleton {
             announce: true,
             pinned: false,
             overFullscreen: true,
-            quiet: false
+            quiet: false,
+            hidden: [] // computers whose threads are switched off, "here" for this one
         })
     property var prefs: defaults
     property bool ready: false
@@ -96,6 +97,11 @@ Singleton {
     property var computers: [] // others whose threads show here: { id, label, state }
     property var linked: [] // others T3 Code here is linked to, but not added yet: { id, label, state }
     property var heardFrom: ({})
+    readonly property var hidden: prefs.hidden
+    readonly property bool hereHidden: hidden.includes("here")
+    /** All of them, or none while this is the only one. */
+    readonly property var machines: computers.length || hereHidden ? [{ id: "here", label: "This computer", state: "online" }, ...computers] : []
+    readonly property int machinesOn: machines.filter(machine => !hidden.includes(machine.id)).length
 
     signal announce(var row)
     signal finished
@@ -104,8 +110,11 @@ Singleton {
     readonly property string shownMood: asleep ? "sleep" : mood
 
     function receive(state: var): void {
-        computers = state.computers ?? [];
-        linked = state.linked ?? [];
+        // Kept while they are the same: a new list means new rows, and a click in the middle of that is lost.
+        if (JSON.stringify(state.computers ?? []) !== JSON.stringify(computers))
+            computers = state.computers ?? [];
+        if (JSON.stringify(state.linked ?? []) !== JSON.stringify(linked))
+            linked = state.linked ?? [];
         if (!state.ok) {
             problem = state.reason || "T3 Code's data could not be read.";
             return;
@@ -132,16 +141,16 @@ Singleton {
             lastBusyAt = now;
 
         // Speak up only about things that changed while running, never about what was there at start.
-        // The same goes for a computer that has only just connected.
+        // The same goes for a computer that has only just connected or was only just switched on.
         const heard = {};
-        for (const computer of computers)
-            heard[computer.id] = heardFrom[computer.id] || computer.state === "online";
+        for (const computer of [{ id: "here", state: "online" }, ...computers])
+            heard[computer.id] = !state.hidden?.includes(computer.id) && (heardFrom[computer.id] || computer.state === "online");
         const keys = {};
         const fresh = [];
         for (const row of [...state.shelf.needs, ...state.shelf.unread]) {
             const key = row.runId + ":" + row.section + ":" + row.need;
             keys[key] = true;
-            if (seenRuns && !seenRuns[key] && (!row.computer || heardFrom[row.computer]))
+            if (seenRuns && !seenRuns[key] && heardFrom[row.computer || "here"])
                 fresh.push(row);
         }
         heardFrom = heard;
@@ -295,7 +304,14 @@ Singleton {
         });
     }
 
+    function showComputer(id: string, on: bool): void {
+        const others = hidden.filter(other => other !== id);
+        set({ hidden: on ? others : [...others, id] });
+    }
+
     function removeComputer(id: string): void {
+        if (hidden.includes(id))
+            showComputer(id, true);
         backend(["computer-remove", id]);
     }
 

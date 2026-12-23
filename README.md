@@ -9,7 +9,7 @@ A desktop companion for [T3 Code](https://t3.codes) on Linux (Hyprland), macOS a
 - **At-a-glance badges:** amber counts threads waiting on you; blue counts threads that finished while you weren't looking. Click a badge to jump straight to the first one.
 - **Hover for your full thread list:** left-click a thread to open it in T3 Code; right-click to settle, snooze, pin, mark as read, open its pull request, or copy its link.
 - **Sub-agents beside the main pet:** active helpers spawn smaller companions with a green badge alongside your main pet and show matching avatars in the list. Point at one to see what it is doing, click it to open its thread. Right-click → **Subagents** picks how many: off, 1, 3 or all of them.
-- **Threads from your other computers:** machines your T3 Code is linked to join the same list and badges by themselves, and a click opens their threads. Right-click → **Other computers** shows them and adds more.
+- **Threads from your other computers:** machines your T3 Code is linked to join the same list and badges by themselves, and a click opens their threads. Right-click → **Computers** has a switch for each, so you choose whose threads you see.
 - **Six CC0 cats included:** meow when a thread needs you, sprint during commands, scratch while thinking, stretch when done, and flop when you hit a usage limit.
 - **Optional Pokémon (1,025 species, 2 styles):** right-click → **Companion** lists them all under the cats. Type any name and click it, or download all 29 starters at once. **Battle** uses Black & White animated sprites with custom hops, lunges, and falls; **Dungeon** uses Mystery Dungeon sprite sheets with drawn animations for every state. Switch in the same window.
 - **Custom GIFs:** right-click → **Companion** → **Add your own GIF** and drop any transparent GIF into the folder that opens.
@@ -67,7 +67,9 @@ t3-pet help                # CLI + Hyprland keybind commands (next, toggle, quie
 
 ## Threads from your other computers
 
-Computers that T3 Code is linked to with full access (**Settings → Environments → Linked environments**) are added by themselves within a minute. Right-click the pet → **Other computers** shows them and how they are doing.
+Computers that T3 Code is linked to with full access (**Settings → Environments → Linked environments**) are added by themselves within a minute. Right-click the pet → **Computers** shows them and how they are doing.
+
+The switches there choose whose threads show, this computer included. Off hides a computer's threads, badges and subagent pets but keeps it connected, so on works at once. Every pet has its own switches: one screen can show everything and another just one computer.
 
 For any other computer, open **Settings → Sharing & access** in T3 Code over there, press **Create link** and paste the link into that window. It has to lead to an address this computer can reach (T3 Connect, Tailscale or your own network), not `localhost`. If T3 Code only gives you a code, paste the address, a space and the code.
 

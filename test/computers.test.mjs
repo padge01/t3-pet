@@ -10,7 +10,7 @@ import { test } from "node:test";
 const state = fs.mkdtempSync(path.join(os.tmpdir(), "pet-computers-"));
 process.env.T3_PET_STATE = state;
 process.env.T3CODE_HOME = state;
-const { Linked, addComputer, addKnown, follow, knownComputer, joinId, linkedComputers, markSeen, proofFor, readLink, removeComputer, rowsFrom, splitId } = await import("../backend/computers.mjs");
+const { Linked, addComputer, addKnown, follow, knownComputer, joinId, linkedComputers, markSeen, proofFor, readLink, removeComputer, rowsFrom, shownRows, splitId } = await import("../backend/computers.mjs");
 const { threadLink } = await import("../backend/actions.mjs");
 test.after(() => fs.rmSync(state, { recursive: true, force: true }));
 
@@ -66,6 +66,15 @@ test("their threads land where they would have here", () => {
   assert.equal(all.busy.helpers.length, 2, "one with a thread, one T3 only counts");
   assert.equal(all.busy.helpers[0].title, "helper");
   assert.deepEqual([all.done.project, all.done.computerName, all.done.threadId], ["Farm", "barn", joinId(THERE, "done")]);
+});
+
+test("a computer switched off keeps its threads to itself", () => {
+  const all = [{ threadId: "mine" }, ...Object.values(rows([thread("theirs")]))];
+  const shown = (...hidden) => shownRows(all, hidden).map((r) => r.title || r.threadId).join();
+  assert.equal(shown(), "mine,theirs");
+  assert.equal(shown(THERE), "mine");
+  assert.equal(shown("here"), "theirs");
+  assert.equal(shown("here", THERE), "");
 });
 
 test("marked as read here holds until it runs again", () => {
