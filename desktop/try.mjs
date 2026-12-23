@@ -47,8 +47,9 @@ db.prepare(`INSERT INTO ${P}subagents VALUES ('s', 'lead', 'helper', 'codex', 'r
 const env = { ...process.env, T3CODE_HOME: home, T3_PET_DATA: state, T3_PET_STATE: state };
 const ask = async (...command) => (await run(program, ["test", ...command.map(String)], { env, timeout: 15000 })).stdout.replaceAll("\r", "").trim();
 const shot = async (name) => {
-  await ask("shot", path.join(home, name));
   const from = path.join(home, `${name}-0.png`);
+  // A window that has just asked for the keyboard can be between two frames, with nothing to show.
+  await until(`there is a picture: ${name}`, async () => (await ask("shot", path.join(home, name))) && fs.existsSync(from));
   fs.copyFileSync(from, path.join(pictures, `${name}.png`));
   return fs.readFileSync(from);
 };
