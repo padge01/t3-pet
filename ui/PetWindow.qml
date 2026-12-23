@@ -265,16 +265,14 @@ PanelWindow {
     ]
 
     function petMenu(): var {
-        const p = PetState.prefs;
         const choiceRow = (label, icon, key, pairs) => ({
             label: label,
             icon: icon,
-            choices: pairs.map(([text, value]) => ({ label: text, on: p[key] === value, run: () => PetState.set({ [key]: value }) }))
+            choices: pairs.map(([text, value]) => ({ label: text, on: () => PetState.prefs[key] === value, run: () => PetState.set({ [key]: value }) }))
         });
         const items = [
             { label: "Open T3 Code", icon: "open", run: () => PetState.open("") },
-            { label: "Companion", icon: "smile", hint: PetState.sprite?.name ?? "", run: () => picker.show(menu.atX, menu.atY, false) },
-            { label: "Add Pokémon", icon: "plus", run: () => picker.show(menu.atX, menu.atY, true) },
+            { label: "Companion", icon: "smile", hint: PetState.sprite?.name ?? "", run: () => picker.show(menu.atX, menu.atY) },
             "-"
         ];
         if (PetState.sprite?.battle && PetState.sprite?.anims)
@@ -285,16 +283,17 @@ PanelWindow {
             items.push({
                 label: "Screen",
                 icon: "monitor",
+                closes: true, // the companion leaves for the other screen
                 choices: Quickshell.screens.map(s => ({
                     label: s.name.replace(/^HDMI-A-/, "HDMI ").replace(/^(e?DP)-/, "$1 ").replace(/^\\\\\.\\DISPLAY/, "Display "),
-                    on: s.name === win.screen.name,
+                    on: () => s.name === win.screen.name,
                     run: () => PetState.set({ monitor: s.name, footX: s.width - 180, footY: s.height - 60 })
                 }))
             });
         items.push(
             "-",
-            ...petToggles.map(([key, label, icon]) => ({ label: label, icon: icon, checked: p[key], run: () => PetState.set({ [key]: !p[key] }) })),
-            ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
+            ...petToggles.map(([key, label, icon]) => ({ label: label, icon: icon, checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
+            ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: () => Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
             "-",
             { label: "Quit", icon: "power", run: () => Qt.quit() }
         );

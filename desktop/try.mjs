@@ -84,6 +84,9 @@ try {
     await ask("press", 674, 410);
     await ask("release", 674, 410);
     await until("a click opens the thread in T3 Code", () => t3.opened() === "t3code://threads/env/done");
+    await ask("press", 705, 485);
+    await ask("release", 705, 485);
+    await until("a click on a subagent opens its own thread", () => t3.opened() === "t3code://threads/env/helper");
     await ask("move", 60, 60);
   } else console.log("--  opening a thread was not tried");
 
@@ -108,14 +111,20 @@ try {
   await until("it stays where it is put down", () => Math.abs(prefs().footX - 300) < 30 && Math.abs(prefs().footY - 215) < 30);
   await sleep(1500);
 
-  // Someone's first Pokémon: Add Pokémon in the menu, part of a name, a click.
+  // Several settings in one go, then someone's first Pokémon: Companion, part of a name, a click.
   await ask("press", 300, 200, "right");
   await ask("release", 300, 200, "right");
   await sleep(700);
-  await ask("press", 340, 285);
-  await ask("release", 340, 285);
+  for (const [setting, y] of [["wander", 377], ["announce", 409], ["wander", 377]]) {
+    const before = prefs()[setting];
+    await ask("press", 340, y);
+    await ask("release", 340, y);
+    await until(`the menu stays open to change ${setting}`, () => prefs()[setting] === !before);
+  }
+  await ask("press", 340, 253);
+  await ask("release", 340, 253);
   await sleep(700);
-  await shot("add");
+  await shot("companions");
   await ask("type", "bulba");
   await sleep(500);
   await shot("search");

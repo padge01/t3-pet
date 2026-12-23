@@ -262,7 +262,7 @@ Card {
                         anchors.leftMargin: 34
                         anchors.rightMargin: 6
                         radius: 7
-                        color: helperArea.containsMouse ? Theme.hover : "transparent"
+                        color: PetState.pointedHelper === helperItem.helperId ? Theme.hover : "transparent"
                     }
                     // The helper's own companion, so you can tell which one is which on screen.
                     Item {
@@ -314,6 +314,12 @@ Card {
                         id: helperArea
                         anchors.fill: parent
                         hoverEnabled: true
+                        onContainsMouseChanged: {
+                            if (containsMouse)
+                                PetState.pointedHelper = helperItem.helperId;
+                            else if (PetState.pointedHelper === helperItem.helperId)
+                                PetState.pointedHelper = "";
+                        }
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: mouse => {

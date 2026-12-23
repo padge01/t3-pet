@@ -8,10 +8,10 @@ A desktop companion for [T3 Code](https://t3.codes) on Linux (Hyprland), macOS a
 
 - **At-a-glance badges:** amber counts threads waiting on you; blue counts threads that finished while you weren't looking. Click a badge to jump straight to the first one.
 - **Hover for your full thread list:** left-click a thread to open it in T3 Code; right-click to settle, snooze, pin, mark as read, open its pull request, or copy its link.
-- **Sub-agents beside the main pet:** active helpers spawn smaller companions alongside your main pet and show matching avatars in the list. Right-click → **Subagents** picks how many: off, 1, 3 or all of them.
+- **Sub-agents beside the main pet:** active helpers spawn smaller companions with a green badge alongside your main pet and show matching avatars in the list. Point at one to see what it is doing, click it to open its thread. Right-click → **Subagents** picks how many: off, 1, 3 or all of them.
 - **Six CC0 cats included:** meow when a thread needs you, sprint during commands, scratch while thinking, stretch when done, and flop when you hit a usage limit.
-- **Optional Pokémon (1,025 species, 2 styles):** right-click → **Add Pokémon**, then type any name and click it, or download all 29 starters at once. **Battle** uses Black & White animated sprites with custom hops, lunges, and falls; **Dungeon** uses Mystery Dungeon sprite sheets with drawn animations for every state.
-- **Custom GIFs:** right-click → **Companion** → **Add your own** and drop any transparent GIF into the folder that opens.
+- **Optional Pokémon (1,025 species, 2 styles):** right-click → **Companion** lists them all under the cats. Type any name and click it, or download all 29 starters at once. **Battle** uses Black & White animated sprites with custom hops, lunges, and falls; **Dungeon** uses Mystery Dungeon sprite sheets with drawn animations for every state. Switch in the same window.
+- **Custom GIFs:** right-click → **Companion** → **Add your own GIF** and drop any transparent GIF into the folder that opens.
 - **Multi-monitor & themes:** drag the pet anywhere (including across monitors), change size/behavior from the right-click menu, and match your Omarchy theme automatically.
 
 | T3 Thread State | Pet Behavior |

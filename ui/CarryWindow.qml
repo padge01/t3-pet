@@ -26,7 +26,7 @@ PanelWindow {
         y: Math.round((PetState.carried.y - win.screen.y) * win.devicePixelRatio) / win.devicePixelRatio
         sheet: PetState.sprite
         folder: PetState.spriteDir
-        px: PetState.pixel(sheet, win.devicePixelRatio, 0)
+        px: PetState.pixel(sheet, win.devicePixelRatio)
         Component.onCompleted: play("Float", 0, -1)
     }
 }

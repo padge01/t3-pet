@@ -13,12 +13,12 @@ Item {
     required property var screen
     readonly property bool dragging: PetState.carrying
 
-    readonly property real px: PetState.pixel(PetState.sprite, density, 0)
+    readonly property real px: PetState.pixel(PetState.sprite, density)
     readonly property real bubblePx: Math.max(2, Math.round(PetState.prefs.size * density) - 1) / density
     readonly property var body: PetState.bodyOf(PetState.sprite)
     readonly property var hitBox: Qt.rect(wx + body.l * px - 6, body.t * px - 6, (body.r - body.l) * px + 12, (body.b - body.t) * px + 12)
     // The whole group, so pointing at anyone in it makes everyone stand still.
-    readonly property real spacing: (body.r - body.l + 5) * px * 0.86
+    readonly property real spacing: (body.r - body.l + 5) * px * 0.76
     readonly property real range: Math.max(0, Math.min(26 * px, leftRoom, rightRoom))
     // The helpers with their places, together, so each one appears where it belongs.
     readonly property var team: {
@@ -33,7 +33,7 @@ Item {
         return Qt.rect(hitBox.x - left, hitBox.y, hitBox.width + left + right, hitBox.height);
     }
     readonly property real headY: body.t * px
-    readonly property bool hovered: group.containsMouse || pointer.containsMouse || needsPill.hovered || unreadPill.hovered
+    readonly property bool hovered: group.containsMouse || pointer.containsMouse || needsPill.hovered || unreadPill.hovered || PetState.pointedHelper !== ""
 
     property real wx: 0
     property real target: 0
@@ -188,8 +188,11 @@ Item {
             readonly property var role: root.team.find(c => c.id === modelData) ?? null
 
             sheet: role ? PetState.spriteById(role.sprite) : null
+            helperId: modelData
+            leftEdge: -root.leftRoom - 40
+            rightEdge: root.rightRoom + 40
             activity: role?.activity ?? "thinking"
-            px: PetState.pixel(sheet, root.density, 1)
+            px: PetState.helperPixel(sheet, root.density)
             density: root.density
             leaderX: root.wx
             slot: role?.place ?? 0

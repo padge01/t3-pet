@@ -1,7 +1,9 @@
 import QtQuick
 
 // One menu for the companion and for threads.
-// Entries: { label, icon, hint, checked, disabled, run, page } or { choices, label, icon } or "-".
+// Entries: { label, icon, hint, checked, disabled, run, page } or { choices, label, icon, closes } or "-".
+// Settings, which have choices or a check mark, leave it open, so you can change several. checked and
+// a choice's on are functions, so what you see follows what you click.
 Item {
     id: root
 
@@ -127,15 +129,16 @@ Item {
                                         width: Math.min(choiceRow.width - 33, Math.max(28, choiceLabel.implicitWidth + 14))
                                         height: 26
                                         radius: 6
-                                        color: modelData.on ? Theme.press : choiceArea.containsMouse ? Theme.hover : "transparent"
+                                        readonly property bool on: modelData.on()
+                                        color: on ? Theme.press : choiceArea.containsMouse ? Theme.hover : "transparent"
                                         Label {
                                             id: choiceLabel
                                             anchors.centerIn: parent
                                             width: Math.min(implicitWidth, choice.width - 10)
                                             text: choice.modelData.label
                                             size: 12
-                                            color: choice.modelData.on ? Theme.text : Theme.textDim
-                                            font.weight: choice.modelData.on ? Font.DemiBold : Font.Normal
+                                            color: choice.on ? Theme.text : Theme.textDim
+                                            font.weight: choice.on ? Font.DemiBold : Font.Normal
                                         }
                                         MouseArea {
                                             id: choiceArea
@@ -144,7 +147,8 @@ Item {
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 choice.modelData.run();
-                                                root.close();
+                                                if (slot.modelData.closes)
+                                                    root.close();
                                             }
                                         }
                                     }
@@ -161,6 +165,7 @@ Item {
         id: item
         required property var entry
         readonly property bool enabled_: !entry.disabled
+        readonly property bool ticked: entry.checked !== undefined && entry.checked()
 
         width: column.width
         height: 32
@@ -186,7 +191,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: 9
             anchors.verticalCenter: parent.verticalCenter
-            visible: (item.entry.hint ?? "") !== "" || item.entry.checked === true || item.entry.page !== undefined
+            visible: (item.entry.hint ?? "") !== "" || item.ticked || item.entry.page !== undefined
             spacing: 6
             Label {
                 visible: (item.entry.hint ?? "") !== ""
@@ -195,7 +200,7 @@ Item {
                 size: 12
             }
             Icon {
-                visible: item.entry.checked === true || item.entry.page !== undefined
+                visible: item.ticked || item.entry.page !== undefined
                 anchors.verticalCenter: parent.verticalCenter
                 name: item.entry.page !== undefined ? "right" : "check"
                 size: 14
@@ -216,7 +221,8 @@ Item {
                     root.pages = [...root.pages, item.entry.page];
                 } else {
                     item.entry.run();
-                    root.close();
+                    if (!item.entry.checked)
+                        root.close();
                 }
             }
         }

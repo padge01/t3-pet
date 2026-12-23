@@ -89,6 +89,7 @@ Singleton {
     property string problem: ""
     property var rowsById: ({})
     property var helpersById: ({})
+    property string pointedHelper: "" // on the desktop or in the list, so each can show which one the other is
     property double now: Date.now()
     property double lastBusyAt: Date.now()
     property var seenRuns: null
@@ -368,10 +369,16 @@ Singleton {
     }
 
     /** Whole screen pixels per art pixel keep the art crisp on scaled displays. Battle art is drawn larger, so it is scaled less, giants most of all. */
-    function pixel(sheet: var, density: real, smaller: int): real {
+    function pixel(sheet: var, density: real): real {
         const battle = inBattle(sheet);
         const scale = battle ? 0.72 * Math.min(1, 60 / -sheet.battle.body.t) : sheet?.zoom ?? 1;
-        return Math.max(battle ? 1 : 2, Math.round(prefs.size * scale * density) - smaller) / density;
+        return Math.max(battle ? 1 : 2, Math.round(prefs.size * scale * density)) / density;
+    }
+
+    /** Helpers are clearly the small ones, at every size. */
+    function helperPixel(sheet: var, density: real): real {
+        const full = Math.round(pixel(sheet, density) * density);
+        return Math.max(1, Math.min(full - 1, Math.round(full * 0.6))) / density;
     }
 
     /** Downloads Pokémon by number, or every starter, then switches to `pick`. */

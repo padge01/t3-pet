@@ -1,20 +1,25 @@
 import QtQuick
 import "choreo.mjs" as Choreo
 
-// A helper's companion. It keeps its place beside the leader and walks to catch up.
+// A helper's companion. It keeps its place beside the leader and walks to catch up. Click it to open its thread.
 Item {
     id: root
 
     property var sheet: null
+    property string helperId: ""
     property string activity: "command"
     property real px: 3
     property real density: 1
     property real leaderX: 0
     property real slot: 0
+    property real leftEdge: -1000
+    property real rightEdge: 1000
 
     property var queue: []
     property var step: null
     readonly property real goal: leaderX + slot
+    readonly property var body: PetState.bodyOf(sheet)
+    readonly property bool pointed: PetState.pointedHelper === helperId
 
     signal clicked
     signal menuRequested(real x, real y)
@@ -45,6 +50,7 @@ Item {
         next();
     }
 
+    z: pointed ? 1 : 0
     opacity: 0
     Behavior on opacity {
         NumberAnimation {
@@ -86,13 +92,52 @@ Item {
         }
     }
 
-    MouseArea {
-        readonly property var body: PetState.bodyOf(root.sheet)
+    // Marks it as a subagent, with the paw from the menu: green while it works, amber when it asks something.
+    // Point at it and the badge says what it is working on. It grows away from the leader and its count.
+    Rectangle {
+        id: badge
+        readonly property bool leftward: root.slot < 0
+        readonly property real corner: sprite.head ? sprite.head.x + 5 * root.px : root.body.r * root.px - 4
+        readonly property real start: leftward && root.pointed ? corner + 10 - width : corner - 10
         visible: root.sheet !== null
-        x: body.l * root.px
-        y: body.t * root.px
-        width: (body.r - body.l) * root.px
-        height: (body.b - body.t) * root.px
+        x: Math.max(root.leftEdge - root.x, Math.min(root.rightEdge - root.x - width, start))
+        y: (sprite.head ? sprite.head.y : root.body.t * root.px) - (root.pointed ? 12 : 10)
+        width: root.pointed ? 31 + title.width : 20
+        height: root.pointed ? 24 : 20
+        radius: height / 2
+        color: root.activity === "asking" ? Theme.needs : Theme.working
+        border.width: 2
+        border.color: Qt.rgba(0, 0, 0, 0.75)
+        Icon {
+            x: root.pointed ? 8 : 4
+            anchors.verticalCenter: parent.verticalCenter
+            name: "paw"
+            size: 12
+            color: Theme.on(badge.color)
+        }
+        Label {
+            id: title
+            visible: root.pointed
+            x: 23
+            width: Math.min(implicitWidth, 240)
+            height: parent.height
+            text: PetState.helpersById[root.helperId]?.title || "Subagent"
+            color: Theme.on(badge.color)
+            size: 12
+            font.weight: Font.DemiBold
+        }
+    }
+
+    MouseArea {
+        visible: root.sheet !== null
+        x: root.body.l * root.px - 4
+        y: root.body.t * root.px - 8
+        width: (root.body.r - root.body.l) * root.px + 12
+        height: (root.body.b - root.body.t) * root.px + 8
+        hoverEnabled: true
+        onContainsMouseChanged: PetState.pointedHelper = containsMouse ? root.helperId : root.pointed ? "" : PetState.pointedHelper
+        Component.onDestruction: if (root.pointed)
+            PetState.pointedHelper = ""
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: mouse => {
