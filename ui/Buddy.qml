@@ -93,15 +93,15 @@ Item {
     }
 
     // Marks it as a subagent, with the paw from the menu: green while it works, amber when it asks something.
-    // Point at it and the badge says what it is working on. It grows away from the leader and its count.
+    // Point at it and the badge says what it is working on. It sits at the outer foot and grows away from
+    // the leader, because the leader's counts are up at its head.
     Rectangle {
         id: badge
         readonly property bool leftward: root.slot < 0
-        readonly property real corner: sprite.head ? sprite.head.x + 5 * root.px : root.body.r * root.px - 4
-        readonly property real start: leftward && root.pointed ? corner + 10 - width : corner - 10
+        readonly property real start: leftward ? root.body.l * root.px + 14 - width : root.body.r * root.px - 14
         visible: root.sheet !== null
         x: Math.max(root.leftEdge - root.x, Math.min(root.rightEdge - root.x - width, start))
-        y: (sprite.head ? sprite.head.y : root.body.t * root.px) - (root.pointed ? 12 : 10)
+        y: 8 - height
         width: root.pointed ? 31 + title.width : 20
         height: root.pointed ? 24 : 20
         radius: height / 2
@@ -130,8 +130,8 @@ Item {
 
     MouseArea {
         visible: root.sheet !== null
-        x: root.body.l * root.px - 4
-        y: root.body.t * root.px - 8
+        x: root.body.l * root.px - 6
+        y: root.body.t * root.px
         width: (root.body.r - root.body.l) * root.px + 12
         height: (root.body.b - root.body.t) * root.px + 8
         hoverEnabled: true
