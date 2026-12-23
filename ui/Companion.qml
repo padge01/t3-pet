@@ -286,7 +286,8 @@ Item {
     // What is waiting for you, readable at a glance from another screen.
     Row {
         id: pills
-        x: root.snap(root.wx + root.body.r * root.px - 6)
+        // On the right shoulder, but never past the edge of the screen.
+        x: root.snap(Math.min(root.wx + root.body.r * root.px - 6, root.rightRoom + 48 - width))
         y: root.snap(root.headY - 8)
         spacing: 4
         visible: !PetState.prefs.quiet && !root.dragging
