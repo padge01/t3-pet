@@ -66,7 +66,7 @@ async function until(what, check) {
 fs.rmSync(pictures, { recursive: true, force: true });
 fs.mkdirSync(pictures, { recursive: true });
 const t3 = await fakeT3(home);
-const pet = spawn(program, [], { env, stdio: "ignore" });
+const pet = spawn(program, [], { env: { ...env, ...t3?.env }, stdio: "ignore" });
 const ended = new Promise((resolve) => pet.once("exit", resolve));
 try {
   await until("the window opens", async () => (await ask("windows")).includes("visible=1"));

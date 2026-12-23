@@ -42,22 +42,30 @@ function onMac(file) {
   };
 }
 
-/** Answers with { opened(), remove() }, or null where there is a real T3 Code. */
+/** Answers with { opened(), remove(), env }, or null where there is a real T3 Code. */
 export async function fakeT3(folder) {
   const file = path.join(folder, "opened.txt");
   const remove = process.platform === "win32" ? onWindows(folder, file) : process.platform === "darwin" ? onMac(file) : null;
   if (!remove) return null;
   const opened = () => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
   if (process.platform === "darwin") {
-    // Its first start can take a while, so get that over with. It also shows that the stand-in itself works.
+    // Its first start can take a while, so get that over with. It also shows whether the stand-in itself works.
     const start = Date.now();
     execFileSync("open", ["t3code://ready"], quiet);
     while (opened() !== "t3code://ready") {
-      if (Date.now() - start > 90000) throw new Error("The stand-in for T3 Code never answered.");
+      if (Date.now() - start > 30000) {
+        // GitHub's Intel Macs do not start it. Then look at what the pet asks macOS to open instead.
+        console.log("    the stand-in for T3 Code does not start here, so only what the pet asks for is looked at");
+        remove();
+        const bin = path.join(folder, "bin");
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, "open"), `#!/bin/sh\nprintf %s "$1" > '${file}'\n`, { mode: 0o755 });
+        return { opened, remove: () => {}, env: { PATH: `${bin}:${process.env.PATH}` } };
+      }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     console.log(`    the stand-in for T3 Code answered after ${((Date.now() - start) / 1000).toFixed(1)} s`);
     fs.rmSync(file);
   }
-  return { opened, remove };
+  return { opened, remove, env: {} };
 }
