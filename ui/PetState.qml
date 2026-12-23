@@ -339,14 +339,15 @@ Singleton {
     property bool spritesRead: false
     property bool extrasRead: false
     readonly property var everyone: [...sprites, ...cats, ...extras]
-    property var dex: []
+    property var dex: [] // every Pokémon there is: number, name and whether it is a starter
     property var emotes: ({})
     property string fetching: ""
 
     // Until every list has been read, wait for the chosen one rather than flash another companion.
     readonly property var sprite: everyone.find(s => s.id === prefs.companion) || (catsRead && spritesRead && extrasRead ? everyone[0] : null) || null
     readonly property var allHelpers: [...shelf.needs, ...shelf.working].reduce((all, row) => all.concat(row.helpers), [])
-    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" || !sprites.length ? cats : sprites).map(s => s.id), prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
+    // With only a few Pokémon downloaded there may be none left for the helpers, so the cats join in.
+    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" ? cats : sprites.length < 4 ? [...sprites, ...cats] : sprites).map(s => s.id), prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
 
     function spriteById(id: string): var {
         return [...sprites, ...cats].find(s => s.id === id) || null;
@@ -377,9 +378,9 @@ Singleton {
     function fetch(ids: var, pick: string): void {
         if (fetching)
             return;
+        notice = "";
         fetching = pick || "starters";
         backend(["add", ...ids], (code, out, err) => {
-            fetching = "";
             spriteIndex.reload();
             if (code !== 0)
                 say(/needs Git/.test(err) ? err.trim() : "That could not be downloaded. Check your connection.");
@@ -387,6 +388,7 @@ Singleton {
                 set({
                     companion: pick
                 });
+            fetching = "";
         });
     }
 
@@ -411,19 +413,12 @@ Singleton {
                 root.sprites = JSON.parse(text());
             } catch (e) {}
             root.spritesRead = true;
-            names.reload();
         }
         onLoadFailed: root.spritesRead = true
     }
     FileView {
-        id: names
-        path: root.spriteDir + "/../dex.json"
-        printErrors: false
-        onLoaded: {
-            try {
-                root.dex = JSON.parse(text());
-            } catch (e) {}
-        }
+        path: root.appDir + "/backend/dex.json"
+        onLoaded: root.dex = JSON.parse(text())
     }
     FileView {
         path: root.appDir + "/emotes/index.json"

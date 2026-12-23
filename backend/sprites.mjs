@@ -8,14 +8,16 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { readGif, standing } from "./gif.mjs";
-import { DATA_DIR, SPRITES_DIR, readJson, writeJsonAtomic } from "./paths.mjs";
+import { APP_DIR, DATA_DIR, SPRITES_DIR, readJson, writeJsonAtomic } from "./paths.mjs";
 import { decodePng, encodePng } from "./png.mjs";
 
 const run = promisify(execFile);
 const REPO = "https://github.com/PMDCollab/SpriteCollab.git";
 const BATTLE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated";
-const DEX_PATH = path.join(DATA_DIR, "dex.json");
 const TICK_MS = 1000 / 60;
+
+/** Every Pokémon's number and name, and whether it is a starter. The picker reads the same list, so searching works before anything is downloaded. */
+export const DEX = readJson(path.join(APP_DIR, "backend/dex.json"), []);
 
 export const STARTERS = [
   ["Kanto", { 1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 25: "Pikachu", 133: "Eevee" }],
@@ -172,17 +174,11 @@ function drawIcon(sheet) {
 const starterName = (id) => STARTERS.flatMap(([, set]) => Object.entries(set)).find(([n]) => n.padStart(4, "0") === id)?.[1];
 const starterGroup = (id) => STARTERS.find(([, set]) => Object.keys(set).some((n) => n.padStart(4, "0") === id))?.[0];
 
-/** Every Pokémon's number and name, kept so the picker can offer them all. */
-async function dexNames(git) {
-  const known = readJson(DEX_PATH);
-  if (known) return known;
-  const tracker = JSON.parse((await git("show", "HEAD:tracker.json")).stdout);
-  const dex = Object.entries(tracker)
-    .filter(([id]) => /^\d{4}$/.test(id) && id !== "0000")
-    .map(([id, { name }]) => [id, name.replace(/_/g, " ")])
-    .sort(([a], [b]) => a.localeCompare(b));
-  writeJsonAtomic(DEX_PATH, dex);
-  return dex;
+/** Says what to do when Git is missing. On a Mac without it, macOS answers in its place and offers to install it. */
+export function gitProblem(error) {
+  if (error.code === "ENOENT") return new Error("Downloading Pokémon needs Git. Install it from git-scm.com, then try again.");
+  if (/xcode-select|xcrun/.test(error.stderr)) return new Error("Downloading Pokémon needs Git. Say yes when macOS offers to install it, then try again.");
+  return error;
 }
 
 /** Adds Pokémon by number or name. With none given, adds every starter and refreshes what is already here. */
@@ -192,16 +188,15 @@ export async function addSprites(wanted, log = () => {}) {
   try {
     log("Contacting the PMD Sprite Repository…");
     await run("git", ["clone", "-q", "--depth", "1", "--filter=blob:none", "--no-checkout", REPO, work], { timeout: 120000, windowsHide: true }).catch((error) => {
-      throw error.code === "ENOENT" ? new Error("Downloading Pokémon needs Git. Install it from git-scm.com, then try again.") : error;
+      throw gitProblem(error);
     });
-    const dex = await dexNames(git);
     const plain = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const names = new Map(dex);
+    const names = new Map(DEX);
     for (const id of STARTER_IDS) names.set(id, starterName(id));
     const here = (fs.existsSync(SPRITES_DIR) ? fs.readdirSync(SPRITES_DIR) : []).filter((id) => names.has(id));
     const ids = wanted.length
       ? wanted.map((w) => {
-          const id = /^\d+$/.test(w) ? w.padStart(4, "0") : dex.find(([, name]) => plain(name) === plain(w))?.[0];
+          const id = /^\d+$/.test(w) ? w.padStart(4, "0") : DEX.find(([, name]) => plain(name) === plain(w))?.[0];
           if (!names.has(id)) throw new Error(`No Pokémon called "${w}".`);
           return id;
         })

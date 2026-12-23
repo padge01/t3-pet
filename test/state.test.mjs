@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { commandFor, failureText } from "../backend/actions.mjs";
-import { parseAnimData } from "../backend/sprites.mjs";
+import { DEX, STARTERS, gitProblem, parseAnimData } from "../backend/sprites.mjs";
 import { activityOf, classify, currentRun, readState } from "../backend/state.mjs";
 
 const NOW = Date.parse("2026-12-21T20:00:00Z");
@@ -116,4 +116,16 @@ test("reads a real database: helpers, forks and stale rows", () => {
   const asking = readState(db, NOW);
   assert.equal(asking.mood, "needs");
   assert.deepEqual(asking.shelf.needs.map((r) => [r.threadId, r.need]), [["lead", "input"]], "a helper's question surfaces on its lead");
+});
+
+test("every Pokémon can be searched before anything is downloaded", () => {
+  assert.deepEqual(DEX.map(([id]) => Number(id)), Array.from({ length: 1025 }, (_, i) => i + 1));
+  assert.equal(new Set(DEX.map(([, name]) => name.toLowerCase().replace(/[^a-z0-9]/g, ""))).size, 1025);
+  assert.deepEqual(DEX.filter(([, , starter]) => starter).map(([id, name]) => [Number(id), name]), STARTERS.flatMap(([, set]) => Object.entries(set).map(([id, name]) => [Number(id), name])));
+});
+
+test("a computer without Git is told what to do", () => {
+  assert.match(gitProblem(Object.assign(new Error("spawn git ENOENT"), { code: "ENOENT" })).message, /needs Git.*git-scm/);
+  assert.match(gitProblem(Object.assign(new Error("failed"), { code: 1, stderr: "xcode-select: note: No developer tools were found, requesting install." })).message, /needs Git.*macOS offers/);
+  assert.equal(gitProblem(new Error("offline")).message, "offline");
 });

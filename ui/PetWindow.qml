@@ -273,7 +273,8 @@ PanelWindow {
         });
         const items = [
             { label: "Open T3 Code", icon: "open", run: () => PetState.open("") },
-            { label: "Companion", icon: "smile", hint: PetState.sprite?.name ?? "", run: () => picker.show(menu.atX, menu.atY) },
+            { label: "Companion", icon: "smile", hint: PetState.sprite?.name ?? "", run: () => picker.show(menu.atX, menu.atY, false) },
+            { label: "Add Pokémon", icon: "plus", run: () => picker.show(menu.atX, menu.atY, true) },
             "-"
         ];
         if (PetState.sprite?.battle && PetState.sprite?.anims)

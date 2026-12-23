@@ -55,8 +55,8 @@ const shot = async (name) => {
 const clicks = async () => /clicks=(\w+)/.exec(await ask("windows"))?.[1];
 const prefs = () => JSON.parse(fs.readFileSync(path.join(state, "prefs.json"), "utf8"));
 /** Slower machines get the time they need, but not forever. */
-async function until(what, check) {
-  for (let tries = 0; tries < 60; tries++) {
+async function until(what, check, seconds = 15) {
+  for (let tries = 0; tries < seconds * 4; tries++) {
     if (await Promise.resolve().then(check).catch(() => false)) return console.log(`ok  ${what}`);
     await sleep(250);
   }
@@ -101,10 +101,28 @@ try {
 
   await ask("press", 600, 485);
   await ask("move", 500, 430);
-  await ask("move", 300, 400);
+  await ask("move", 300, 200);
   await shot("carried");
-  await ask("release", 300, 400);
-  await until("it stays where it is put down", () => Math.abs(prefs().footX - 300) < 30 && Math.abs(prefs().footY - 415) < 30);
+  await ask("release", 300, 200);
+  await until("it stays where it is put down", () => Math.abs(prefs().footX - 300) < 30 && Math.abs(prefs().footY - 215) < 30);
+  await sleep(1500);
+
+  // Someone's first Pokémon: Add Pokémon in the menu, part of a name, a click.
+  await ask("press", 300, 200, "right");
+  await ask("release", 300, 200, "right");
+  await sleep(700);
+  await ask("press", 340, 285);
+  await ask("release", 340, 285);
+  await sleep(700);
+  await shot("add");
+  await ask("type", "bulba");
+  await sleep(500);
+  await shot("search");
+  await ask("press", 316, 304);
+  await ask("release", 316, 304);
+  await until("a Pokémon is downloaded and becomes the pet", () => prefs().companion === "0001" && fs.existsSync(path.join(state, "sprites/0001/sheet.json")), 90);
+  await sleep(1500);
+  await shot("pokemon");
 
   assert.match((await run(program, [], { env, timeout: 15000 }).catch((e) => e)).stdout ?? "", /already running/);
   console.log("ok  a second start leaves it alone");
