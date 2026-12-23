@@ -21,8 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: mac-arm64, os: macos-26 }
-          - { target: mac-x64, os: macos-26-intel }
+          # Not macos-26: its Apple silicon queue is long, and on Intel its icon service keeps crashing, which freezes any app that takes the keyboard.
+          - { target: mac-arm64, os: macos-15 }
+          - { target: mac-x64, os: macos-15-intel }
           - { target: windows, os: windows-latest }
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
