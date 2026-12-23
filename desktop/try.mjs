@@ -65,7 +65,7 @@ async function until(what, check) {
 
 fs.rmSync(pictures, { recursive: true, force: true });
 fs.mkdirSync(pictures, { recursive: true });
-const t3 = fakeT3(home);
+const t3 = await fakeT3(home);
 const pet = spawn(program, [], { env, stdio: "ignore" });
 const ended = new Promise((resolve) => pet.once("exit", resolve));
 try {
