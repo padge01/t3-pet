@@ -128,8 +128,11 @@ try {
   await ask("type", "bulba");
   await sleep(500);
   await shot("search");
-  await ask("press", 316, 304);
-  await ask("release", 316, 304);
+  // The window opens where the menu was, moved in from the edges of a small screen (see Picker.qml).
+  const [, wide, high] = (await ask("windows")).match(/window on .* (\d+)x(\d+) /).map(Number);
+  const result = [Math.max(8, Math.min(wide - 582, 305)) + 56, Math.max(8, Math.min(high - Math.min(high - 16, 620) - 8, 205)) + 105];
+  await ask("press", ...result);
+  await ask("release", ...result);
   await until("a Pokémon is downloaded and becomes the pet", () => prefs().companion === "0001" && fs.existsSync(path.join(state, "sprites/0001/sheet.json")), 90);
   await sleep(1500);
   await shot("pokemon");
@@ -149,5 +152,6 @@ try {
   if (fs.existsSync(log)) fs.copyFileSync(log, path.join(pictures, "log.txt"));
   db.close();
   await sleep(500);
-  fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  // Windows may still hold a file of a pet that was cut short; that must not hide what went wrong.
+  try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { console.log(`--  ${e.message}`); }
 }
