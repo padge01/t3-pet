@@ -312,6 +312,7 @@ export function rowsFrom({ threads, projects, computer, label, seen = {}, now = 
       need: state.section === "needs" ? state.need : "",
       unread: state.unread,
       busy: state.busy,
+      completed: t.status === "completed",
       pinned: Boolean(t.pinnedAt),
       settled: t.settledOverride === "settled",
       snoozedUntil: ms(t.snoozedUntil) > now ? ms(t.snoozedUntil) : 0,

@@ -87,6 +87,16 @@ test("helpers stand on both sides, and stay on the screen however many there are
   }
 });
 
+test("with a rival on one side, helpers take the other, and the rest watch from behind it", () => {
+  assert.deepEqual(helperPlaces(2, 50, 900, 900, 0, 200), [-50, -100]);
+  assert.deepEqual(helperPlaces(3, 90, 900, 120, 240, 0), [90, -330, -420]);
+  for (let count = 1; count <= 40; count++) {
+    const places = helperPlaces(count, 90, 1700, 60, 240, 0);
+    assert.equal(new Set(places).size, count);
+    assert.ok(places.every((at) => (at < -240 && at >= -1700.001) || (at > 0 && at <= 60.001)), String(places));
+  }
+});
+
 test("reactions and helper plans are playable", () => {
   for (const name of ["finished", "petted", "dropped", "woke"]) assert.ok(reaction(name, rand).length);
   for (const activity of ["asking", "waiting", "command"]) assert.ok(helperPlan({ mood: "working", activity, rand }).length);

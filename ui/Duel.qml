@@ -1,9 +1,9 @@
 import QtQuick
-import QtQuick.Effects
 import "choreo.mjs" as Choreo
 
-// One fight between the companion and a challenger. The winner evolves and becomes the pet. The leader is the companion itself, drawn by
-// Companion.qml; this adds the rival, the attacks and the health bars. The origin is the leader's ground point.
+// The rival a Pokémon spars with while threads are working. They trade a few blows, catch their breath, and go again. Only a thread
+// that finishes beats the rival. The leader is the companion itself, drawn by Companion.qml; this adds the rival, the attacks and
+// the health bars. The origin is the leader's ground point.
 Item {
     id: root
 
@@ -12,34 +12,27 @@ Item {
     property real px: 4
     property real density: 1
     property real place: 200 // from the leader to the rival, negative when it stands on the left
+    property bool paused: false // you are looking at them, so they stand still
 
-    property bool active: false
-    property bool ending: false
+    property bool active: false // a rival is here
+    property bool round: false // they are trading blows, and the leader's moves come from here
+    property bool last: false // this blow is the one that ends it
+    property bool ending: false // the rival is beaten or on its way out
+    property bool beaten: false
+
     property real leaderLunge: 0
     property real rivalLunge: 0
     property var health: [1, 1] // leader, rival
+    property var blows: []
     property string stage: ""
     property int attacker: 0
     property bool ranged: false
-    property int loser: -1
-
-    // Once one of them is down
-    property string prize: "" // who becomes the pet
-    property var evolved: null // what the winner turns into, if there is more to become
-    property bool changed: false // whether it is drawn as that already
-    property int flickers: 0
-    property real glow: 0
-    property real loserFade: 1
-    property bool vanish: false // the rival has taken over, so it must not fade out as well
-    readonly property int winner: 1 - loser
-    readonly property var leaderForm: changed && winner === 0 ? evolved : null
-    readonly property var rivalForm: changed && winner === 1 ? evolved : null
 
     readonly property int side: place < 0 ? -1 : 1
-    readonly property var sheets: [leader.sheet, rivalForm ?? sheet]
+    readonly property var sheets: [leader.sheet, sheet]
 
-    /** The fight is over and the rival is gone. */
-    signal over
+    /** The rival went down. */
+    signal won
 
     function figure(who: int): var {
         return who === 0 ? leader : rival;
@@ -60,62 +53,124 @@ Item {
         cue.restart();
     }
 
+    /** A rival walks up. */
     function begin(): void {
-        vanish = false;
+        halt();
         active = true;
-        ending = false;
-        loser = -1;
-        health = [1, 1];
-        stand(0);
-        stand(1);
-        wait(900, "attack");
+        ending = beaten = false;
+        rival.play("Walk", facing(1), -1);
+        rivalLunge = 70 * side;
+        travel(0, 900);
+        wait(1100, "round");
     }
 
+    /** A thread finished, which is what beats it. False when there is nobody to beat, or you are looking at them. */
+    function finish(): bool {
+        if (!active || ending || paused || !sheet) {
+            leave();
+            return false;
+        }
+        halt();
+        round = last = true;
+        stand(1);
+        strike(0, true);
+        return true;
+    }
+
+    /** It walks off without a winner. */
+    function leave(): void {
+        if (!active || ending)
+            return;
+        halt();
+        ending = true;
+        rival.play("Walk", side > 0 ? Choreo.RIGHT : Choreo.LEFT, -1);
+        travel(70 * side, 800);
+        wait(550, "gone");
+    }
+
+    /** A thread failed or ran into a limit, so this one goes to the rival. */
+    function gloat(): void {
+        if (!active || ending)
+            return;
+        halt();
+        ending = true;
+        rival.play("Pose", facing(1), 2);
+        wait(2000, "leave");
+    }
+
+    /** Gone at once. */
     function stop(): void {
+        halt();
+        active = false;
+    }
+
+    function halt(): void {
         cue.stop();
         shot.stop();
         dash.stop();
-        light.stop();
-        fade.stop();
-        stroll.stop();
-        leaderLunge = rivalLunge = glow = 0;
-        loserFade = 1;
-        active = ending = changed = false;
-        evolved = null;
-        prize = "";
-        loser = -1;
+        trip.stop();
+        idle.stop();
+        leaderLunge = rivalLunge = 0;
+        round = last = false;
     }
 
-    function knockOut(who: int): void {
-        ending = true;
-        loser = who;
-        health = who === 0 ? [0, health[1]] : [health[0], 0];
-        const anims = sheets[who]?.anims ?? {};
-        figure(who).play(!drawn(who) || !anims.Faint && anims.Laying ? "Laying" : anims.Faint ? "Faint" : "Sleep", facing(who), 1);
-        figure(1 - who).play("Pose", facing(1 - who), 3);
-        // Settled at once, so the win counts even when something cuts the ceremony short.
-        evolved = PetState.evolution(sheets[winner]);
-        prize = (evolved ?? sheets[winner]).id;
+    onPausedChanged: {
+        if (!active || ending || last)
+            return;
+        if (paused) {
+            halt();
+            rival.play("Idle", facing(1), 0);
+        } else {
+            loiter();
+            wait(2500, "round");
+        }
     }
 
-    /** An animation has run its course. Whoever is down stays down. */
+    function loiter(): void {
+        const move = Choreo.loiter(Math.random, facing(1));
+        idle.interval = move.hold;
+        rival.play(move.anim, move.dir, 1);
+    }
+
+    /** An animation of either has run its course. */
     function rested(who: int): void {
-        if (active && who !== loser)
+        if (round) {
             stand(who);
+        } else if (who === 1 && active && !ending) {
+            rival.rest();
+            idle.restart();
+        }
+    }
+    Timer {
+        id: idle
+        onTriggered: root.loiter()
+    }
+
+    function strike(who: int, far: bool): void {
+        attacker = who;
+        ranged = far;
+        figure(who).play(far || !drawn(who) ? "Shoot" : "Attack", facing(who), 1);
+        if (far) {
+            wait(260, "shoot");
+        } else {
+            dash.restart();
+            wait(240, "hit");
+        }
     }
 
     function step(): void {
         switch (stage) {
-        case "attack":
-            attacker = Math.floor(Math.random() * 2);
-            ranged = Math.random() < 0.7;
-            figure(attacker).play(ranged || !drawn(attacker) ? "Shoot" : "Attack", facing(attacker), 1);
-            if (ranged) {
-                wait(260, "shoot");
-            } else {
-                dash.restart();
-                wait(240, "hit");
-            }
+        case "round":
+            idle.stop();
+            health = [1, 1];
+            blows = Choreo.spar(Math.random);
+            round = true;
+            stand(0);
+            stand(1);
+            wait(700, "strike");
+            break;
+        case "strike":
+            strike(blows[0].by, blows[0].ranged);
             break;
         case "shoot":
             shot.restart();
@@ -123,88 +178,55 @@ Item {
             break;
         case "hit": {
             const hurt = 1 - attacker;
-            const next = health.slice();
-            next[hurt] = Math.max(0, next[hurt] - 0.14 - 0.16 * Math.random());
-            health = next;
             figure(hurt).play("Pain", facing(hurt), 1);
-            wait(next[hurt] < 0.04 ? 450 : 900 + 900 * Math.random(), next[hurt] < 0.04 ? "down" : "attack");
-            break;
-        }
-        case "down":
-            knockOut(1 - attacker);
-            wait(1700, "evolve");
-            break;
-        case "evolve":
-            if (evolved) {
-                stand(winner);
-                flickers = 0;
-                shine(1);
-                wait(600, "flicker");
-            } else {
-                wait(1200, "fade");
+            if (last) {
+                health = [health[0], 0];
+                wait(400, "down");
+                break;
             }
-            break;
-        case "flicker":
-            // Back and forth, faster and faster. It ends on the new one.
-            changed = !changed;
-            if (++flickers < 15) {
-                wait(Math.max(60, 300 - 22 * flickers), "flicker");
-            } else {
-                shine(0);
-                figure(winner).play("Pose", facing(winner), 3);
-                wait(2200, "fade");
-            }
-            break;
-        case "fade":
-            fade.start();
-            wait(fade.duration + 50, winner === 1 ? "home" : "crown");
-            break;
-        case "home":
-            // The rival won, so it walks over to where the pet lives.
-            rival.play("Walk", facing(1), -1);
-            stroll.start();
-            wait(stroll.duration, "crown");
-            break;
-        case "crown": {
-            const pet = prize;
-            vanish = true;
-            stop();
-            if (pet !== PetState.prefs.companion)
-                PetState.set({ companion: pet });
-            over();
+            health = blows[0].health;
+            blows = blows.slice(1);
+            wait(900 + 800 * Math.random(), blows.length ? "strike" : "rest");
             break;
         }
+        case "rest":
+            round = false;
+            loiter();
+            wait(Choreo.breather(Math.random), "round");
+            break;
+        case "down": {
+            const anims = sheet?.anims ?? {};
+            ending = beaten = true;
+            round = last = false;
+            rival.play(!drawn(1) || !anims.Faint && anims.Laying ? "Laying" : anims.Faint ? "Faint" : "Sleep", facing(1), 1);
+            wait(2000, "gone");
+            won();
+            break;
         }
-    }
-
-    function shine(to: real): void {
-        light.to = to;
-        light.restart();
-    }
-    NumberAnimation {
-        id: light
-        target: root
-        property: "glow"
-        duration: 500
-    }
-    NumberAnimation {
-        id: fade
-        target: root
-        property: "loserFade"
-        to: 0
-        duration: 350
-    }
-    NumberAnimation {
-        id: stroll
-        target: root
-        property: "rivalLunge"
-        to: -root.place
-        duration: 1300
+        case "leave":
+            ending = false;
+            leave();
+            break;
+        case "gone":
+            active = false;
+            break;
+        }
     }
 
     Timer {
         id: cue
         onTriggered: root.step()
+    }
+
+    function travel(to: real, ms: int): void {
+        trip.to = to;
+        trip.duration = ms;
+        trip.restart();
+    }
+    NumberAnimation {
+        id: trip
+        target: root
+        property: "rivalLunge"
     }
 
     SequentialAnimation {
@@ -230,48 +252,18 @@ Item {
         opacity: root.active ? 1 : 0
         visible: opacity > 0
         Behavior on opacity {
-            enabled: !root.vanish
             NumberAnimation {
-                duration: 250
+                duration: 300
             }
         }
         Figure {
             id: rival
             x: root.rivalLunge
-            opacity: root.loser === 1 ? root.loserFade : 1
-            sheet: root.rivalForm ?? root.sheet
+            sheet: root.sheet
             folder: PetState.spriteDir
-            px: root.rivalForm ? PetState.pixel(root.rivalForm, root.density) : root.px
+            px: root.px
             running: root.active
             onFinished: root.rested(1)
-        }
-    }
-
-    // The winner as a white shape, while it evolves.
-    Item {
-        id: halo
-        readonly property var who: root.winner === 1 ? rival : root.leader
-        readonly property var body: PetState.bodyOf(who.sheet)
-        readonly property real reach: (body.r - body.l) * who.px * 1.2
-        visible: root.glow > 0
-        x: root.winner === 1 ? Math.round(root.place * root.density) / root.density : 0
-        opacity: root.glow
-
-        ShaderEffectSource {
-            id: copy
-            visible: false
-            sourceItem: halo.visible ? halo.who : null
-            sourceRect: Qt.rect(-halo.reach, halo.body.t * halo.who.px * 1.5, halo.reach * 2, -halo.body.t * halo.who.px * 2)
-            width: sourceRect.width
-            height: sourceRect.height
-        }
-        MultiEffect {
-            x: copy.sourceRect.x
-            y: copy.sourceRect.y
-            width: copy.width
-            height: copy.height
-            source: copy
-            brightness: 1
         }
     }
 
@@ -280,6 +272,7 @@ Item {
         id: volley
         property real t: 0
         readonly property var colors: ({
+                normal: ["#ffffff", "#f1ead0", "#d8c99a", "#a8a878"],
                 fire: ["#fff3a0", "#ffc530", "#ff8a1f", "#e8421c"],
                 water: ["#e6fbff", "#9be4ff", "#4db4f5", "#2a7fd6"],
                 grass: ["#eaffb8", "#a8e05f", "#5fb83a", "#2f7d2a"],
@@ -298,7 +291,7 @@ Item {
                 dark: ["#c9b8aa", "#8a7565", "#5a463a", "#2e221b"],
                 flying: ["#ffffff", "#dcd6ff", "#a98ff3", "#7a63c4"]
             })
-        readonly property string type: PetState.battleData[root.sheets[root.attacker]?.id]?.type ?? ""
+        readonly property string type: PetState.types[root.sheets[root.attacker]?.id] ?? ""
         readonly property real px: (root.attacker === 0 ? root.leader : rival).px
         readonly property var from: PetState.bodyOf(root.sheets[root.attacker])
         readonly property real start: root.attacker === 0 ? 0 : root.place
@@ -318,7 +311,7 @@ Item {
             duration: 380
         }
         Repeater {
-            model: volley.colors[volley.type] ?? ["#ffffff", "#f1ead0", "#d8c99a", "#a8a878"]
+            model: volley.colors[volley.type] ?? volley.colors.normal
             Rectangle {
                 required property int index
                 required property string modelData
@@ -338,7 +331,7 @@ Item {
             required property int index
             readonly property var body: PetState.bodyOf(root.sheets[index])
             readonly property real level: root.health[index]
-            visible: root.active && !root.ending
+            visible: root.round
             width: 58
             height: 9
             radius: 4.5
@@ -360,14 +353,5 @@ Item {
                 }
             }
         }
-    }
-
-    Emote {
-        readonly property var body: PetState.bodyOf(root.sheets[root.winner])
-        scale: root.vanish ? 0 : 1 // gone at once, together with the rival
-        x: root.winner === 0 ? 0 : root.place + root.rivalLunge
-        y: body.t * (root.winner === 0 ? root.leader : rival).px + 6
-        px: Math.max(2, root.px * 0.75)
-        name: root.active && root.loser >= 0 && root.glow === 0 && !stroll.running ? "sparkle" : ""
     }
 }

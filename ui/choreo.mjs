@@ -245,18 +245,47 @@ export function castHelpers(helpers, spriteIds, leaderId, limit = 3) {
 /**
  * Where helpers stand, as distances from the leader: right, left, further right and so on.
  * A side with no room left passes its helpers to the other, and they stand closer together when both are full.
+ * A rival takes up one side as far as `leftFrom` or `rightFrom`. Whoever does not fit on the other side watches from behind it.
  */
-export function helperPlaces(count, spacing, leftRoom, rightRoom) {
-  const left = Math.max(0, leftRoom);
-  const right = Math.max(0, rightRoom);
+export function helperPlaces(count, spacing, leftRoom, rightRoom, leftFrom = 0, rightFrom = 0) {
+  const left = Math.max(0, leftRoom - leftFrom);
+  const right = Math.max(0, rightRoom - rightFrom);
   const step = Math.min(spacing, (left + right) / (count + 1));
   const places = [];
   for (let l = 1, r = 1; places.length < count; ) {
     const fitsLeft = l * step <= left;
     const fitsRight = r * step <= right;
-    places.push(fitsLeft && (l < r || !fitsRight) ? -step * l++ : step * r++);
+    const leftNearer = leftFrom + l * step < rightFrom + r * step;
+    places.push(fitsLeft && (leftNearer || !fitsRight) ? -leftFrom - step * l++ : rightFrom + step * r++);
   }
   return places;
+}
+
+// --- Battles: a rival spars with the companion for as long as a thread works ---
+
+/** One round, as blows: who strikes (0 the companion, 1 the rival), from afar or up close, and what health is left after it. */
+export function spar(rand) {
+  const health = [1, 1];
+  const blows = [];
+  const count = 3 + Math.floor(rand() * 3);
+  while (blows.length < count) {
+    const [before, last] = [blows[blows.length - 2]?.by, blows[blows.length - 1]?.by];
+    const by = last !== undefined && last === before ? 1 - last : rand() < 0.5 ? 0 : 1;
+    // Nobody goes down here. That takes a thread finishing.
+    health[1 - by] = Math.max(0.25, health[1 - by] - 0.14 - 0.16 * rand());
+    blows.push({ by, ranged: rand() < 0.7, health: health.slice() });
+  }
+  return blows;
+}
+
+/** How long they catch their breath between rounds, and how long before the next rival after a win. */
+export const breather = (rand) => 12000 + 13000 * rand();
+export const lull = (rand) => 10000 + 10000 * rand();
+
+/** What the rival does meanwhile. */
+export function loiter(rand, dir) {
+  const pick = rand();
+  return act(pick < 0.55 ? "Idle" : pick < 0.85 ? "Nod" : "Hop", { dir, hold: 1500 + 2500 * rand() });
 }
 
 // --- Battle style procedural moves ---

@@ -72,13 +72,17 @@ PanelWindow {
         if (PetState.carrying)
             return Qt.point(PetState.carried.x - screen.x, PetState.carried.y - screen.y);
         if (PetState.roams)
-            return Qt.point(PetState.roamX, PetState.roamY);
+            return keepIn(PetState.roamX, PetState.roamY);
         return p.footX < 0 ? clampHome(width - 180, height - 60) : clampHome(p.footX, p.footY);
     }
 
-    function clampHome(x: real, y: real): point {
+    function keepIn(x: real, y: real): point {
         const top = Math.ceil(-companion.headY) + 10;
-        return Qt.point(Math.round(Math.max(edgeX + 20, Math.min(width - edgeX - 20, x))), Math.round(Math.max(top, Math.min(height - 10, y))));
+        return Qt.point(Math.max(edgeX + 20, Math.min(width - edgeX - 20, x)), Math.max(top, Math.min(height - 10, y)));
+    }
+    function clampHome(x: real, y: real): point {
+        const at = keepIn(x, y);
+        return Qt.point(Math.round(at.x), Math.round(at.y));
     }
 
     CarryArea {
@@ -227,9 +231,13 @@ PanelWindow {
     Announcement {
         id: news
         blocked: list.shown || win.modal
+        // Clear of a rival that is about to go down or gloat. It stays there afterwards, so it never jumps while you read it.
+        property real rivalEnd: 0
+        onShowingChanged: if (showing)
+            rivalEnd = row?.section !== "needs" || ["failed", "limited"].includes(row.need) ? companion.rivalEnd : 0
         // Past the helpers and badges on the right, or left of the group when the screen ends there.
-        readonly property real rightEdge: companion.x + Math.max(companion.groupBox.x + companion.groupBox.width, companion.pillBox.x + companion.pillBox.width) + 10
-        x: Math.round(rightEdge + width < win.width - 10 ? rightEdge : companion.x + companion.groupBox.x - width - 10)
+        readonly property real rightEdge: companion.x + Math.max(companion.groupBox.x + companion.groupBox.width, companion.pillBox.x + companion.pillBox.width, rivalEnd) + 10
+        x: Math.round(rightEdge + width < win.width - 10 ? rightEdge : companion.x + Math.min(companion.groupBox.x, rivalEnd) - width - 10)
         y: Math.round(Math.max(10, companion.y + companion.headY + 14))
     }
     Connections {
@@ -348,7 +356,7 @@ PanelWindow {
             });
         items.push(
             "-",
-            ...petToggles.filter(([key]) => key !== "duel" || PetState.canBattle).map(([key, label, icon]) => ({ label: label, icon: icon, checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
+            ...petToggles.filter(([key]) => key !== "duel" || PetState.isPokemon).map(([key, label, icon]) => ({ label: label, icon: icon, disabled: key === "duel" && !PetState.canBattle, hint: key === "duel" && !PetState.canBattle ? "needs two Pokémon" : "", checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
             ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: () => Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
             ...(PetState.update ? [{ label: "Update automatically", icon: "download", hint: PetState.version, checked: () => PetState.prefs.autoUpdate, run: () => PetState.set({ autoUpdate: !PetState.prefs.autoUpdate }) }] : []),
             ...(PetState.pats.count ? [{ label: "Clean up after the cow", icon: "brush", hint: PetState.pats.count, run: () => PetState.pats.clear() }] : []),

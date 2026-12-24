@@ -266,6 +266,7 @@ export function readRows(db, now = Date.now()) {
       need: state.section === "needs" ? state.need : "",
       unread: state.unread,
       busy: state.busy,
+      completed: run.status === "completed",
       pinned: Boolean(p.pinnedAt),
       settled: p.settledOverride === "settled",
       snoozedUntil: ms(p.snoozedUntil) > now ? ms(p.snoozedUntil) : 0,
