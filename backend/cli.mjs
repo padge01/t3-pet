@@ -8,6 +8,7 @@ import { readGif, standing } from "./gif.mjs";
 import { CUSTOM_DIR, PREFS_PATH, T3_DB, T3_USERDATA, readJson, writeJsonAtomic } from "./paths.mjs";
 import { addSprites } from "./sprites.mjs";
 import { openDb, readRows, readState, summarise } from "./state.mjs";
+import { Updates, prepare } from "./update.mjs";
 
 const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 
@@ -24,6 +25,7 @@ async function watch() {
   let prefsAt = -1;
   const computers = new Computers();
   const others = new Linked(codeFrom, () => (computers.dirty = true));
+  const updates = new Updates(() => (computers.dirty = true));
   const tell = (value) => {
     const text = JSON.stringify(value);
     if (text !== last) process.stdout.write(`${text}\n`);
@@ -32,7 +34,7 @@ async function watch() {
   const tellAll = (now) => {
     computers.dirty = false;
     checked = now;
-    tell({ ...summarise(shownRows([...here, ...computers.rows(now)], hidden), now), computers: computers.list(), linked, hidden });
+    tell({ ...summarise(shownRows([...here, ...computers.rows(now)], hidden), now), computers: computers.list(), linked, hidden, update: updates.state(now) });
   };
   const close = () => {
     try {
@@ -46,6 +48,7 @@ async function watch() {
   process.stdout.on("error", () => process.exit(0));
   for (;;) {
     computers.refresh();
+    updates.look(Date.now());
     if (changedAt(PREFS_PATH) !== prefsAt) {
       prefsAt = changedAt(PREFS_PATH);
       const now = readJson(PREFS_PATH, {})?.hidden || [];
@@ -78,7 +81,7 @@ async function watch() {
         here = [];
         linked = [];
         if (computers.connections.size) tellAll(Date.now());
-        else tell({ ok: false, reason: "T3 Code has not run on this computer yet.", computers: [], linked });
+        else tell({ ok: false, reason: "T3 Code has not run on this computer yet.", computers: [], linked, update: updates.state(Date.now()) });
       }
       if (process.env.T3_PET_DEBUG) console.error(error);
     }
@@ -146,6 +149,12 @@ async function main() {
       }
     case "computer-remove":
       return removeComputer(args[0] || "");
+    case "update":
+      try {
+        return print({ ok: true, ...(await prepare()) });
+      } catch (error) {
+        return print({ ok: false, message: error.message });
+      }
     case "save-prefs":
       return writeJsonAtomic(PREFS_PATH, { ...readJson(PREFS_PATH, {}), ...JSON.parse(args[0]) });
     case "add":
@@ -153,7 +162,7 @@ async function main() {
     case "where":
       return print({ database: T3_DB, userdata: T3_USERDATA, prefs: PREFS_PATH });
     default:
-      console.error("Usage: cli.mjs watch|state|companions|open|open-url|folder|focus|link|act|computer-add|computer-remove|save-prefs|add");
+      console.error("Usage: cli.mjs watch|state|companions|open|open-url|folder|focus|link|act|computer-add|computer-remove|update|save-prefs|add");
       process.exitCode = 2;
   }
 }

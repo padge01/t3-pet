@@ -1,6 +1,8 @@
 # T3 Pet for macOS and Windows. Linux uses Quickshell and install.sh instead.
 cmake_minimum_required(VERSION 3.24)
-project(t3-pet VERSION 1.3.0 LANGUAGES CXX)
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION PET_VERSION LIMIT_COUNT 1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION)
+project(t3-pet VERSION ${PET_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,9 +35,13 @@ if(APPLE)
     set(CONTENTS $<TARGET_BUNDLE_CONTENT_DIR:t3-pet>)
     set(RESOURCES ${CONTENTS}/Resources/pet)
     set(NODE_TARGET ${CONTENTS}/Helpers/node)
+    set(INSTALLER ${CMAKE_CURRENT_SOURCE_DIR}/install-mac.sh)
 elseif(WIN32)
     enable_language(RC)
-    target_sources(t3-pet PRIVATE src/platform_win.cpp src/t3-pet.rc)
+    string(REPLACE "." "," RC_VERSION "${PROJECT_VERSION},0")
+    configure_file(src/t3-pet.rc.in t3-pet.rc @ONLY)
+    target_sources(t3-pet PRIVATE src/platform_win.cpp ${CMAKE_CURRENT_BINARY_DIR}/t3-pet.rc)
+    set(INSTALLER ${CMAKE_CURRENT_SOURCE_DIR}/install-windows.ps1)
     set(RESOURCES $<TARGET_FILE_DIR:t3-pet>/pet)
     set(NODE_TARGET $<TARGET_FILE_DIR:t3-pet>/node.exe)
 else()
@@ -47,7 +53,7 @@ endif()
 add_custom_target(pet-files ALL
     COMMAND ${CMAKE_COMMAND} -E rm -rf ${RESOURCES}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${RESOURCES}
-    COMMAND ${CMAKE_COMMAND} -E copy ${PET}/shell.qml ${PET}/LICENSE ${RESOURCES}
+    COMMAND ${CMAKE_COMMAND} -E copy ${PET}/shell.qml ${PET}/LICENSE ${PET}/VERSION ${INSTALLER} ${RESOURCES}
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PET}/ui ${RESOURCES}/ui
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PET}/backend ${RESOURCES}/backend
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PET}/emotes ${RESOURCES}/emotes

@@ -66,6 +66,12 @@ t3-pet add snorlax gengar  # download Pokémon by name or Pokédex number
 t3-pet help                # CLI + Hyprland keybind commands (next, toggle, quiet)
 ```
 
+## Updates
+
+From 1.3.1 on, the pet updates itself. It looks for a new version a few times a day and changes over when you have left it alone for a minute; your settings and companions stay. It only installs files signed with the release key, and looking for one sends nothing about you or your threads. Switch off **Update automatically** in the right-click menu to be asked there instead.
+
+Older versions need the install steps above once more. A pet that runs straight from a clone never updates itself.
+
 ## Threads from your other computers
 
 Computers that T3 Code is linked to with full access (**Settings → Environments → Linked environments**) are added by themselves within a minute. Right-click the pet → **Computers** shows them and how they are doing.

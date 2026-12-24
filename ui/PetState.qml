@@ -40,6 +40,7 @@ Singleton {
             pinned: false,
             overFullscreen: true,
             quiet: false,
+            autoUpdate: true,
             hidden: [] // computers whose threads are switched off, "here" for this one
         })
     property var prefs: defaults
@@ -115,6 +116,7 @@ Singleton {
             computers = state.computers ?? [];
         if (JSON.stringify(state.linked ?? []) !== JSON.stringify(linked))
             linked = state.linked ?? [];
+        update = state.update ?? null;
         if (!state.ok) {
             problem = state.reason || "T3 Code's data could not be read.";
             return;
@@ -313,6 +315,53 @@ Singleton {
         if (hidden.includes(id))
             showComputer(id, true);
         backend(["computer-remove", id]);
+    }
+
+    // --- New versions ---
+
+    property string version: ""
+    property var update: null // { version, auto }, or null for a copy that cannot update itself
+    property bool updating: false
+    property bool inUse: false // you are pointing at it, or have something of it open
+
+    FileView {
+        path: root.appDir + "/VERSION"
+        onLoaded: root.version = text().trim()
+    }
+
+    // The pet is gone for a second or two while it changes over, so it waits until you have left it alone for a minute.
+    Timer {
+        interval: 60000
+        running: !!root.update?.auto && root.prefs.autoUpdate && !root.inUse && !root.carrying && !root.fetching && !root.pairing && !root.updating
+        onTriggered: root.installUpdate(false)
+    }
+
+    function installUpdate(asked: bool): void {
+        if (updating)
+            return;
+        updating = true;
+        stuck.restart();
+        if (asked)
+            say("Updating…");
+        backend(["update"], (code, out, err) => {
+            let result = null;
+            try {
+                result = JSON.parse(out);
+            } catch (e) {}
+            if (result?.ok)
+                return Quickshell.execDetached(result.run);
+            updating = false;
+            if (asked)
+                say(result?.message || "The update could not be installed.");
+            else
+                console.warn("t3-pet: update:", result?.message || err);
+        });
+    }
+    // Still here after this long means the installer gave up before it closed the pet.
+    Timer {
+        id: stuck
+        interval: 15 * 60 * 1000
+        onTriggered: root.updating = false
     }
 
     // --- Being carried ---

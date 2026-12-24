@@ -36,7 +36,12 @@ export const TARGETS = Object.keys(WANTED);
 async function download(folder, { url, sum }) {
   const file = path.join(folder, path.basename(url));
   if (!fs.existsSync(file)) {
-    const response = await fetch(url);
+    let response = await fetch(url);
+    // Busy servers turn a build away for a moment.
+    for (let wait = 5; (response.status === 429 || response.status >= 500) && wait <= 45; wait *= 3) {
+      await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+      response = await fetch(url);
+    }
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     fs.writeFileSync(file, Buffer.from(await response.arrayBuffer()));
   }

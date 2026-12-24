@@ -64,6 +64,8 @@ jobs:
           if ($stop.ExitCode) { throw 'It was not running.' }
           if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\T3 Pet.lnk")) { throw 'No Start menu shortcut.' }
           Get-Content "$env:LOCALAPPDATA\T3 Pet\log.txt"
+      - name: Verify that it updates itself
+        run: node desktop/try-update.mjs desktop/.build/out/T3-Pet-${{ matrix.target }}.zip
       - uses: actions/upload-artifact@v7
         with:
           name: T3-Pet-${{ matrix.target }}
@@ -90,5 +92,9 @@ jobs:
         with:
           pattern: T3-Pet-*
           merge-multiple: true
-      - run: gh release view "$TAG" || gh release create "$TAG" --title "T3 Pet ${TAG#v}" --generate-notes
-      - run: gh release upload "$TAG" T3-Pet-*.zip --clobber
+      # A draft: installed pets update themselves from a release, so it is signed on the maintainer's computer first (tools/sign-release.mjs).
+      - run: |
+          gh release view "$TAG" || gh release create "$TAG" --draft --title "T3 Pet ${TAG#v}" --generate-notes
+          # Never change files that are already signed and public.
+          [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == true ]] || exit 0
+          gh release upload "$TAG" T3-Pet-*.zip --clobber

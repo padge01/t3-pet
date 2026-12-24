@@ -22,13 +22,19 @@ if ((${#missing[@]})); then
   exit 1
 fi
 
-[[ ! -e "$BIN/t3-pet" ]] || "$BIN/t3-pet" stop >/dev/null 2>&1 || true
-
 # Build the new copy next to the old one, then swap. The replaced copy is kept until the next update.
 mkdir -p "$CONFIG/quickshell" "$DATA/applications" "$CONFIG/systemd/user" "$STATE" "$BIN"
 NEW="$(mktemp -d "$CONFIG/quickshell/.t3-pet.XXXXXX")"
 chmod 755 "$NEW"
-cp -r "$SRC"/{shell.qml,ui,backend,emotes,icons,pets,bin} "$NEW/"
+# When something goes wrong after the old one was closed, it is put back and opened again.
+STOPPED=""
+trap 'code=$?; rm -rf "$NEW"; if [[ $code != 0 && -n "$STOPPED" ]]; then [[ -d "$APP" ]] || mv "$STATE/previous" "$APP"; "$BIN/t3-pet" start; fi' EXIT
+cp -r "$SRC"/{VERSION,shell.qml,ui,backend,emotes,icons,pets,bin} "$NEW/"
+
+if [[ -e "$BIN/t3-pet" ]]; then
+  ! "$BIN/t3-pet" status >/dev/null 2>&1 || STOPPED=yes
+  "$BIN/t3-pet" stop >/dev/null 2>&1 || true
+fi
 if [[ -d "$APP" ]]; then
   rm -rf "$STATE/previous"
   mv "$APP" "$STATE/previous"

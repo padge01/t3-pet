@@ -22,6 +22,12 @@ PanelWindow {
     readonly property bool modal: companion.dragging || menu.open || picker.open || computers.open
     mask: modal ? null : clickable
 
+    Binding {
+        target: PetState
+        property: "inUse"
+        value: win.modal || win.wantOpen || win.hoverOpen
+    }
+
     Region {
         id: clickable
         x: companion.x + companion.groupBox.x
@@ -302,7 +308,9 @@ PanelWindow {
             "-",
             ...petToggles.map(([key, label, icon]) => ({ label: label, icon: icon, checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
             ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: () => Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
+            ...(PetState.update ? [{ label: "Update automatically", icon: "download", hint: PetState.version, checked: () => PetState.prefs.autoUpdate, run: () => PetState.set({ autoUpdate: !PetState.prefs.autoUpdate }) }] : []),
             "-",
+            ...(PetState.update?.version ? [{ label: "Update to " + PetState.update.version, icon: "download", disabled: PetState.updating, hint: PetState.updating ? "updating" : "", run: () => PetState.installUpdate(true) }] : []),
             { label: "Quit", icon: "power", run: () => Qt.quit() }
         );
         return items;

@@ -1,5 +1,5 @@
 # Installs or updates T3 Pet on Windows for the current user: downloads the latest release, adds it to the Start menu and opens it.
-# $env:T3_PET_ZIP = "<file>" installs a zip you built yourself instead.
+# $env:T3_PET_ZIP = "<file>" installs that zip instead. The pet runs this too, to update itself.
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue' # the progress bar makes downloads many times slower
@@ -13,8 +13,10 @@
     # Unpacked next to where it will live, so that putting it in place is quick and cannot stop halfway.
     $work = Join-Path $programs ('.t3-pet-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force $work | Out-Null
+    $stopped = $false
+    $zip = if ($env:T3_PET_ZIP) { (Resolve-Path -LiteralPath $env:T3_PET_ZIP).Path }
+    Push-Location $env:SystemRoot # PowerShell refuses to move a folder it is in
     try {
-        $zip = $env:T3_PET_ZIP
         if (-not $zip) {
             Write-Host 'Downloading T3 Pet...'
             $zip = Join-Path $work 'pet.zip'
@@ -23,7 +25,7 @@
         Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $work 'new')
         $old = Join-Path $work 'old'
         if (Test-Path $app) {
-            Start-Process -Wait -WindowStyle Hidden $exe stop
+            $stopped = (Start-Process -Wait -PassThru -WindowStyle Hidden $exe stop).ExitCode -eq 0
             Get-Process t3-pet, node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app\*" } | Wait-Process -Timeout 10
             Start-Sleep 1
             Move-Item -LiteralPath $app $old
@@ -33,7 +35,12 @@
             if (Test-Path $old) { Move-Item -LiteralPath $old $app }
             throw
         }
+    } catch {
+        # The old one was closed for this, so open it again.
+        if ($stopped -and (Test-Path $exe)) { Start-Process $exe }
+        throw
     } finally {
+        Pop-Location
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
 
