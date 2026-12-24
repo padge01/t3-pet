@@ -65,6 +65,8 @@ PanelWindow {
             return Qt.point(-1, -1);
         if (PetState.carrying)
             return Qt.point(PetState.carried.x - screen.x, PetState.carried.y - screen.y);
+        if (PetState.roams)
+            return Qt.point(PetState.roamX, PetState.roamY);
         return p.footX < 0 ? clampHome(width - 180, height - 60) : clampHome(p.footX, p.footY);
     }
 
@@ -77,8 +79,47 @@ PanelWindow {
         screen: win.screen
     }
 
+    // What the cow left behind. Clicks go straight through it.
+    Repeater {
+        model: PetState.pats
+        Item {
+            id: pat
+            required property real patX
+            required property real patY
+            required property real patPx
+            required property bool flip
+            x: patX
+            y: patY
+            Image {
+                x: -8 * pat.patPx
+                y: -9 * pat.patPx
+                width: 16 * pat.patPx
+                height: 12 * pat.patPx
+                source: PetState.appUrl + "/pets/cow-1/Pat.png"
+                mirror: pat.flip
+                smooth: true
+                mipmap: true
+            }
+            transform: Scale {
+                id: splat
+                yScale: 0.2
+                xScale: 2 - yScale
+            }
+            NumberAnimation {
+                target: splat
+                property: "yScale"
+                running: true
+                from: 0.2
+                to: 1
+                duration: 420
+                easing.type: Easing.OutBack
+            }
+        }
+    }
+
     Companion {
         id: companion
+        area: Qt.rect(win.edgeX + 60, Math.ceil(-headY) + 40, win.width - 2 * win.edgeX - 120, win.height + headY - 60)
         x: win.home.x
         y: win.home.y
         screen: win.screen
@@ -302,6 +343,7 @@ PanelWindow {
             "-",
             ...petToggles.map(([key, label, icon]) => ({ label: label, icon: icon, checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
             ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: () => Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
+            ...(PetState.pats.count ? [{ label: "Clean up after the cow", icon: "brush", hint: PetState.pats.count, run: () => PetState.pats.clear() }] : []),
             "-",
             { label: "Quit", icon: "power", run: () => Qt.quit() }
         );

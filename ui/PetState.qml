@@ -315,6 +315,28 @@ Singleton {
         backend(["computer-remove", id]);
     }
 
+    // --- Roaming: a cow goes wherever it likes on the screen, and leaves something behind ---
+
+    property bool astray: false
+    property real roamX: 0
+    property real roamY: 0
+    readonly property bool roams: astray && sprite?.kind === "cow" && prefs.wander
+    property alias pats: patList
+    readonly property int patLimit: 60
+    ListModel {
+        id: patList
+    }
+    onSpriteChanged: if (sprite && sprite.kind !== "cow") {
+        astray = false;
+        patList.clear();
+    }
+
+    function dropPat(x: real, y: real, size: real): void {
+        if (patList.count >= patLimit)
+            patList.remove(0);
+        patList.append({ patX: x, patY: y, patPx: size * (0.85 + 0.3 * Math.random()), flip: Math.random() < 0.5 });
+    }
+
     // --- Being carried ---
 
     property bool carrying: false
@@ -356,6 +378,7 @@ Singleton {
         if (!carrying)
             return;
         const moved = carriedOver.name !== carriedFrom;
+        astray = false;
         justLanded = true;
         landing.restart();
         set({
@@ -397,7 +420,7 @@ Singleton {
     readonly property var sprite: everyone.find(s => s.id === prefs.companion) || (catsRead && spritesRead && extrasRead ? everyone[0] : null) || null
     readonly property var allHelpers: [...shelf.needs, ...shelf.working].reduce((all, row) => all.concat(row.helpers), [])
     // With only a few Pokémon downloaded there may be none left for the helpers, so the cats join in.
-    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" ? cats : sprites.length < 4 ? [...sprites, ...cats] : sprites).map(s => s.id), prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
+    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cow" ? [sprite] : sprite?.kind === "cat" ? cats.filter(c => c.kind === "cat") : sprites.length < 4 ? [...sprites, ...cats.filter(c => c.kind === "cat")] : sprites).map(s => s.id), sprite?.kind === "cow" ? "" : prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
 
     function spriteById(id: string): var {
         return [...sprites, ...cats].find(s => s.id === id) || null;
@@ -419,6 +442,8 @@ Singleton {
 
     /** Whole screen pixels per art pixel keep the art crisp on scaled displays. Battle art is drawn larger, so it is scaled less, giants most of all. */
     function pixel(sheet: var, density: real): real {
+        if (sheet?.smooth)
+            return prefs.size * (sheet.zoom ?? 1);
         const battle = inBattle(sheet);
         const scale = battle ? 0.72 * Math.min(1, 60 / -sheet.battle.body.t) : sheet?.zoom ?? 1;
         return Math.max(battle ? 1 : 2, Math.round(prefs.size * scale * density)) / density;
@@ -426,6 +451,8 @@ Singleton {
 
     /** Helpers are clearly the small ones, at every size. */
     function helperPixel(sheet: var, density: real): real {
+        if (sheet?.smooth)
+            return pixel(sheet, density) * 0.55;
         const full = Math.round(pixel(sheet, density) * density);
         return Math.max(1, Math.min(full - 1, Math.round(full * 0.6))) / density;
     }

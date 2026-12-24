@@ -11,6 +11,7 @@ A desktop companion for [T3 Code](https://t3.codes) on Linux (Hyprland), macOS a
 - **Sub-agents beside the main pet:** active helpers spawn smaller companions with a green badge alongside your main pet and show matching avatars in the list. Point at one to see what it is doing, click it to open its thread. Right-click → **Subagents** picks how many: off, 1, 3 or all of them.
 - **Threads from your other computers:** machines your T3 Code is linked to join the same list and badges by themselves, and a click opens their threads. Right-click → **Computers** has a switch for each, so you choose whose threads you see.
 - **Six CC0 cats included:** meow when a thread needs you, sprint during commands, scratch while thinking, stretch when done, and flop when you hit a usage limit.
+- **Clover the cow:** a 3D cow that wanders the whole screen, grazes, moos and leaves cow pats behind. Clicks go through them, and right-click → **Clean up after the cow** clears them. Subagents become calves.
 - **Optional Pokémon (1,025 species, 2 styles):** right-click → **Companion** lists them all under the cats. Type any name and click it, or download all 29 starters at once. **Battle** uses Black & White animated sprites with custom hops, lunges, and falls; **Dungeon** uses Mystery Dungeon sprite sheets with drawn animations for every state. Switch in the same window.
 - **Custom GIFs:** right-click → **Companion** → **Add your own GIF** and drop any transparent GIF into the folder that opens.
 - **Multi-monitor & themes:** drag the pet anywhere (including across monitors), change size/behavior from the right-click menu, and match your Omarchy theme automatically.
@@ -108,7 +109,8 @@ rm ~/.local/bin/t3-pet ~/.local/share/applications/t3-pet.desktop ~/.config/syst
 This is an unofficial community companion and is not affiliated with or endorsed by T3 Tools Inc., Nintendo, Game Freak, Creatures, or any provider brand whose icon appears in `icons/`.
 
 - **Code & docs:** licensed under the **MIT + NO CLAUDE License (`MITNC-1.0`)** — see [LICENSE](LICENSE).
-- **Cats (`pets/`):** [Pet Cats Pack](https://luizmelo.itch.io/pet-cat-pack) by LuizMelo, released under CC0 — see [pets/LICENSE.txt](pets/LICENSE.txt). They are the only companions bundled in this repository.
+- **Cats (`pets/`):** [Pet Cats Pack](https://luizmelo.itch.io/pet-cat-pack) by LuizMelo, released under CC0 — see [pets/LICENSE.txt](pets/LICENSE.txt). They and Clover are the only companions bundled in this repository.
+- **Clover the cow (`pets/cow-1`):** an original model, drawn by `tools/cow/`.
 - **Optional Pokémon sprites (downloaded on demand, never bundled):** Dungeon sprites from the [PMD Sprite Repository](https://sprites.pmdcollab.org) (CC BY-NC 4.0 unless marked as Chunsoft's; each downloaded folder includes `credits.txt`) and Battle sprites from the [PokéAPI sprite collection](https://github.com/PokeAPI/sprites). Pokémon belongs to Nintendo, Game Freak, and Creatures.
 - **In the macOS and Windows apps:** [Qt](https://www.qt.io) (LGPL 3) and [Node.js](https://nodejs.org) (MIT); see [desktop/licenses](desktop/licenses/README.txt).
 - **Icons:** UI icons from [Lucide](https://lucide.dev) (ISC); provider logos in `icons/` belong to their respective owners.

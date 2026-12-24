@@ -122,8 +122,8 @@ Item {
             width: root.clip_ ? root.clip_.w * root.px : 0
             height: root.clip_ ? root.clip_.h * root.px : 0
             source: root.clip_ ? root.pathOf(root.clip_.file) : ""
-            smooth: false
-            mipmap: false
+            smooth: root.sheet?.smooth === true
+            mipmap: smooth
         }
     }
 

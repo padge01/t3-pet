@@ -34,7 +34,7 @@ Item {
         const section = (title, cells) => cells.length ? [{
                 title: title
             }, ...inRows(cells)] : [];
-        return [...section("Cats", PetState.cats), ...section("Your own", PetState.extras), ...section("Pokémon", [...PetState.sprites, ...more])];
+        return [...section("Cats", PetState.cats.filter(c => c.kind === "cat")), ...section("Farm", PetState.cats.filter(c => c.kind === "cow")), ...section("Your own", PetState.extras), ...section("Pokémon", [...PetState.sprites, ...more])];
     }
 
     function inRows(cells: var): var {
