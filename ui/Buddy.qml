@@ -12,6 +12,17 @@ Item {
     property real density: 1
     property real leaderX: 0
     property real slot: 0
+    property int heading: 0 // the leader is off across the screen, and takes it along
+    onHeadingChanged: {
+        if (walk.running)
+            return;
+        hold.stop();
+        queue = [];
+        if (heading)
+            sprite.play("Walk", heading < 0 ? Choreo.LEFT : Choreo.RIGHT, -1);
+        else
+            next();
+    }
     property real leftEdge: -1000
     property real rightEdge: 1000
 
@@ -25,7 +36,7 @@ Item {
     signal menuRequested(real x, real y)
 
     function next(): void {
-        if (!sheet || walk.running)
+        if (!sheet || walk.running || heading)
             return;
         if (!queue.length)
             queue = Choreo.helperPlan({

@@ -115,7 +115,8 @@ test("looping battle moves join up", () => {
   for (const name of ["Walk", "Sleep", "Float"]) assert.deepEqual(battlePose(name, 0), battlePose(name, 1), name);
 });
 
-const cats = JSON.parse(fs.readFileSync(new URL("../pets/index.json", import.meta.url)));
+const pets = JSON.parse(fs.readFileSync(new URL("../pets/index.json", import.meta.url)));
+const cats = pets.filter((pet) => pet.kind === "cat");
 const catSituations = situations.flatMap((ctx) => ["Sit", "Lie", "Sleep"].map((pose) => ({ ...ctx, kind: "cat", pose })));
 
 test("cats only use moves that are drawn, and every sheet is in the folder", () => {
@@ -161,4 +162,32 @@ test("a cat lies down before it sleeps, but only once", () => {
 test("a cat being looked at sits still, unless it is asleep", () => {
   assert.deepEqual(plan({ ...base, kind: "cat", mood: "working", watched: true }).map((s) => s.anim), ["Sit"]);
   assert.ok(plan({ ...base, kind: "cat", mood: "sleep", watched: true, pose: "Sleep" }).some((s) => s.anim === "Sleep"));
+});
+
+const cow = pets.find((pet) => pet.kind === "cow");
+
+test("the cow only uses moves that are drawn, and every sheet is in the folder", () => {
+  const used = new Set();
+  const note = (steps) => {
+    assert.ok(steps.length);
+    steps.forEach((step) => used.add(step.roam ? step.gait || "Walk" : step.anim));
+  };
+  for (const ctx of situations) for (let i = 0; i < 100; i++) note(plan({ ...ctx, kind: "cow" }));
+  for (const name of ["finished", "petted", "dropped", "woke"]) for (let i = 0; i < 20; i++) note(reaction(name, rand, "cow"));
+  for (const activity of ["asking", "waiting", "editing"]) for (let i = 0; i < 50; i++) note(helperPlan({ ...base, kind: "cow", activity }));
+  assert.ok(used.has("Poop"));
+  for (const name of used) assert.ok(name === "Idle" || resolveAnim(cow.anims, name) !== "Idle", name);
+  for (const clip of Object.values(cow.anims)) {
+    assert.ok(fs.existsSync(new URL(`../pets/${cow.id}/${clip.file}`, import.meta.url)), clip.file);
+    assert.equal(clip.fw * clip.dur.length, clip.w);
+  }
+  assert.ok(fs.existsSync(new URL("../pets/cow-1/Pat.png", import.meta.url)));
+});
+
+test("the cow stays put when it may not walk around, is watched, or needs you", () => {
+  const roams = (ctx) => Array.from({ length: 200 }, () => plan({ ...base, kind: "cow", ...ctx })).flat().some((step) => step.roam);
+  assert.ok(roams({ mood: "working", activity: "thinking", wander: true, watched: false }));
+  assert.ok(!roams({ mood: "working", activity: "thinking", wander: false, watched: false }));
+  assert.ok(!roams({ mood: "working", activity: "thinking", wander: true, watched: true }));
+  assert.ok(!roams({ mood: "needs", need: "approval", wander: true, watched: false }));
 });

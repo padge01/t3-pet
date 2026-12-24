@@ -142,6 +142,47 @@ const PROFILES = {
   },
 };
 
+// A cow wanders all over the screen and leaves a trail.
+const roam = (ctx, gait = "") => (ctx.wander ? [{ roam: true, gait, emote: "" }] : [act("Nod", { hold: 600 })]);
+const poop = () => act("Poop", { hold: 500 });
+const graze = (loops, emote = "") => act("Eat", { loops, hold: 0, emote });
+const outing = (ctx, emote = "") => {
+  const what = ctx.rand();
+  const stop = what < 0.8 ? [poop()] : what < 0.92 ? [graze(3, emote)] : [act("Meow", { hold: 300, emote })];
+  return [...roam(ctx, ctx.rand() < 0.15 ? "Run" : ""), ...stop];
+};
+PROFILES.cow = Object.assign({}, PROFILES.default, {
+  watched: (emote) => [act("Idle", { loops: 2, emote })],
+  sleep: (ctx, side, settle) => [...(LYING.includes(ctx.pose) || ctx.pose === "Laying" ? [] : [act("Laying")]), act("Sleep", { loops: 4, emote: "sleep" })],
+  needs: Object.assign({}, PROFILES.default.needs, {
+    other: (ctx, side, emote) => [act("Meow", { loops: 2, emote }), act("Idle", { loops: 2, emote })],
+  }),
+  work: {
+    thinking: (ctx) => [graze(1, "dots"), ...outing(ctx, "dots")],
+    command: (ctx) => [...roam(ctx, "Run"), poop(), act("Meow", { emote: "command" })],
+    editing: (ctx) => [act("Nod", { loops: 2, emote: "editing" }), ...outing(ctx, "editing")],
+    searching: (ctx) => [act("Nod", { emote: "searching" }), ...outing(ctx, "searching")],
+    writing: (ctx) => [act("Meow", { emote: "writing" }), ...outing(ctx, "writing")],
+    delegating: (ctx) => [act("Meow", { loops: 2, emote: "delegating" }), ...outing(ctx, "delegating")],
+    waiting: (ctx) => [graze(2, "waiting"), ...outing(ctx, "waiting")],
+  },
+  unread: (ctx) => [act("Pose", { emote: "done" }), act("Idle", { loops: 2, emote: "done" }), ...outing(ctx)],
+  calm: () => act("Idle", { loops: 2 }),
+  fidgetChance: 0.85,
+  fidgets: [outing, outing, outing, () => [graze(3)], () => [act("Nod", { loops: 2 })]],
+  reactions: {
+    finished: () => [act("Hop", { loops: 2, emote: "sparkle" }), act("Pose", { emote: "sparkle" })],
+    petted: (rand) => [act(rand() < 0.5 ? "Pose" : "Meow", { hold: 200, emote: "heart" })],
+    dropped: () => [act("Hop"), poop()],
+    woke: () => [act("Wake", { hold: 200 })],
+  },
+  helper: (ctx) => {
+    if (ctx.mood === "sleep") return [act("Sleep", { loops: 3 })];
+    if (ctx.activity === "asking") return [act("Meow", { loops: 2 })];
+    return [act(ctx.rand() < 0.5 ? "Eat" : "Idle", { loops: 2 }), act("Nod")];
+  },
+});
+
 for (const profile of Object.values(PROFILES)) profile.work.background = profile.work.waiting;
 export const ACTIVITIES = Object.keys(PROFILES.default.work);
 

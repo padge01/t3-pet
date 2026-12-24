@@ -10,6 +10,9 @@ Item {
     property real leftRoom: 200
     property real rightRoom: 200
     property bool watched: false
+    property rect area // where on the screen a cow may roam
+    property point trip
+    property int heading: 0 // -1 or 1 while roaming
     required property var screen
     readonly property bool dragging: PetState.carrying
 
@@ -106,6 +109,7 @@ Item {
             return;
         hold.stop();
         walk.stop();
+        heading = 0;
         if (dragging || !PetState.sprite)
             return;
         if (fighting && wantsFight) {
@@ -129,7 +133,36 @@ Item {
         step = queue[0];
         queue = queue.slice(1);
         emote = step.emote || "";
-        if ("to" in step) {
+        if (step.roam) {
+            // Of a few places within reach, the one furthest from what is already lying around.
+            let best = -1;
+            for (let i = 0; i < 12; i++) {
+                const at = Qt.point(area.x + area.width * Math.random(), area.y + area.height * Math.random());
+                const far = Math.hypot(at.x - x, at.y - y);
+                if (far < 120 || far > 750)
+                    continue;
+                let clear = 400 + 100 * Math.random();
+                for (let n = 0; n < PetState.pats.count; n++) {
+                    const pat = PetState.pats.get(n);
+                    clear = Math.min(clear, Math.hypot(pat.patX - at.x, pat.patY - at.y));
+                }
+                if (clear > best) {
+                    best = clear;
+                    trip = at;
+                }
+            }
+            if (best < 0)
+                trip = Qt.point(area.x + area.width / 2, area.y + area.height / 2);
+            // A long way is run.
+            if (Math.hypot(trip.x - x, trip.y - y) > 420)
+                step = Object.assign({}, step, { gait: "Run" });
+            PetState.roamX = x;
+            PetState.roamY = y;
+            PetState.astray = true;
+            heading = trip.x < x ? -1 : 1;
+            sprite.play(step.gait || "Walk", heading < 0 ? Choreo.LEFT : Choreo.RIGHT, -1);
+            walk.start();
+        } else if ("to" in step) {
             target = step.to;
             sprite.play(step.gait || "Walk", target < wx ? Choreo.LEFT : Choreo.RIGHT, -1);
             walk.start();
@@ -170,6 +203,7 @@ Item {
         breakUp();
         hold.stop();
         walk.stop();
+        heading = 0;
         wx = 0;
         sprite.play("Float", Choreo.DOWN, -1);
     }
@@ -214,6 +248,19 @@ Item {
         interval: 33
         repeat: true
         onTriggered: {
+            if (root.step?.roam) {
+                const pace = (root.step.gait === "Run" ? 32 : 18) * root.px * interval / 1000;
+                const dx = root.trip.x - PetState.roamX;
+                const dy = root.trip.y - PetState.roamY;
+                const far = Math.hypot(dx, dy);
+                if (far <= pace || !PetState.roams) {
+                    root.next();
+                } else {
+                    PetState.roamX += dx / far * pace;
+                    PetState.roamY += dy / far * pace;
+                }
+                return;
+            }
             const stride = (root.step?.gait === "Run" ? 60 : 21) * root.px * interval / 1000;
             const left = root.target - root.wx;
             if (Math.abs(left) <= stride) {
@@ -254,6 +301,7 @@ Item {
             px: PetState.helperPixel(sheet, root.density)
             density: root.density
             leaderX: root.wx
+            heading: root.heading
             slot: role?.place ?? 0
             visible: !root.dragging && !PetState.prefs.quiet
             onClicked: PetState.open(PetState.helpersById[modelData]?.threadId ?? "")
@@ -283,6 +331,9 @@ Item {
         sheet: duel.leaderForm ?? PetState.sprite
         folder: PetState.spriteDir
         px: duel.leaderForm ? PetState.pixel(duel.leaderForm, root.density) : root.px
+        // It lands behind the back feet, in the frame where it reaches the ground.
+        onFrameChanged: if (anim === "Poop" && frame === 18)
+            PetState.dropPat(root.x + root.wx - 12 * side * root.px, root.y - 1.3 * root.px, root.px)
         onFinished: {
             if (root.dragging)
                 return;
