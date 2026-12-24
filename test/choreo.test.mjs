@@ -94,7 +94,7 @@ test("reactions and helper plans are playable", () => {
 
 test("battle moves start and end standing, except the ones that lie down or doze", () => {
   const standing = { lift: 0, shift: 0, lean: 0, squash: 1, turn: 0, down: 0 };
-  for (const name of ["Idle", "Hop", "Pose", "Nod", "Eat", "Shoot", "Pain", "Float", "Attack"]) {
+  for (const name of ["Idle", "Hop", "Pose", "Nod", "Eat", "Shoot", "Pain", "Float", "Attack", "Wake", "Slump"]) {
     assert.deepEqual(battlePose(name, 0), standing, `${name} start`);
     assert.deepEqual(battlePose(name, 1), standing, `${name} end`);
     assert.ok(battleTime(name) > 0);
@@ -102,6 +102,13 @@ test("battle moves start and end standing, except the ones that lie down or doze
   assert.equal(battlePose("Laying", 1).down, 1);
   assert.equal(battlePose("Rotate", 1).turn, 2);
   assert.equal(battlePose("Hop", 0.5).lift, 13);
+});
+
+test("poses held for a long time never stretch the art", () => {
+  for (const name of ["Slump", "Sleep", "Laying", "Idle"]) {
+    for (let t = 0; t <= 1; t += 0.05) assert.equal(battlePose(name, t).squash, 1, `${name} at ${t}`);
+    assert.equal(battlePose(name, 1).lean, 0, name);
+  }
 });
 
 test("looping battle moves join up", () => {

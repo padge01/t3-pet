@@ -230,9 +230,10 @@ const MOVES = {
   Rotate: { ms: 620, keys: [[0, { turn: 0 }], [0.5, { turn: 1, lift: 6 }], [1, { turn: 2 }]] },
   Pain: { ms: 420, keys: [[0.12, { shift: -3 }], [0.3, { shift: 3 }], [0.48, { shift: -3 }], [0.66, { shift: 2 }], [0.84, { shift: -1 }]] },
   Laying: { ms: 380, keys: [[0.35, { lean: -12 }], [0.85, { down: 1 }], [0.93, { down: 1, lift: 2 }], [1, { down: 1 }]] },
-  Slump: { ms: 700, keys: [[1, { squash: 0.8, lean: 5 }]] },
-  Sleep: { ms: 3200, keys: [[0, { squash: 0.84 }], [0.5, { squash: 0.9 }], [1, { squash: 0.84 }]] },
-  Wake: { ms: 700, keys: [[0, { squash: 0.84 }], [0.45, { squash: 1.08, lift: 2 }]] },
+  // Held for a long time, so the art stays as drawn and only breathes slower: squashing it looks broken.
+  Slump: { ms: 700, keys: [] },
+  Sleep: { ms: 3200, keys: [] },
+  Wake: { ms: 700, keys: [[0.2, { squash: 0.94 }], [0.5, { squash: 1.06, lift: 2 }]] },
   Float: { ms: 900, keys: [[0.25, { lean: 11 }], [0.75, { lean: -11 }]] },
 };
 const STANDING = { lift: 0, shift: 0, lean: 0, squash: 1, turn: 0, down: 0 };

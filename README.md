@@ -20,7 +20,8 @@ A desktop companion for [T3 Code](https://t3.codes) on Linux (Hyprland), macOS a
 | Thinking, running commands, editing, searching, writing, delegating | Distinct animation + pixel thought bubble for each |
 | Waiting on a helper or background task | Looks around under an hourglass |
 | Needs input, approval, or plan review | Meows / hops and faces you with `?`, `!`, or checklist |
-| Failed or usage-limited | Lies down with an error or empty-battery bubble |
+| Failed | Lies down with an error bubble |
+| Hit a usage limit | Takes it slow with a "LIMIT" bubble |
 | Finished | Stretches / jumps with sparkles, then shows unread badge |
 | Idle | Rests and curls up to sleep after 5 minutes |
 

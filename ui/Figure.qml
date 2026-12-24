@@ -166,8 +166,8 @@ Item {
             height: root.art.h * root.px
             source: root.pathOf(root.art.file)
             smooth: root.soften || root.art.smooth === true
-            paused: !root.running || root.anim === "Laying" || root.anim === "Slump"
-            speed: root.anim === "Sleep" ? 0.35 : root.anim === "Walk" ? 1.4 : PetState.mood === "working" ? 1 : 0.7
+            paused: !root.running || root.anim === "Laying"
+            speed: root.anim === "Sleep" || root.anim === "Slump" ? 0.35 : root.anim === "Walk" ? 1.4 : PetState.mood === "working" ? 1 : 0.7
         }
     }
 }

@@ -12,11 +12,15 @@ const INK = {
   n: [34, 170, 94, 255], v: [129, 108, 246, 255], c: [125, 211, 252, 255], o: [180, 120, 60, 255],
 };
 
-// A 15 by 14 bubble with its tail pointing down at the character's head. Icons are 11 by 8.
+// A bubble with its tail pointing down at the character's head. Icons are 11 by 8; words can be wider, by an odd number.
 const bubble = (icon) => {
-  const rows = [".#############.", "#wwwwwwwwwwwww#"];
-  for (const line of icon) rows.push(`#w${line.padEnd(11, ".").replace(/\./g, "w")}w#`);
-  rows.push("#wwwwwwwwwwwww#", ".#####www#####.", "......#w#......", ".......#.......");
+  const wide = Math.max(11, ...icon.map((line) => line.length));
+  const half = (wide - 1) / 2;
+  const [dots, line] = [".", "#"].map((c) => (n) => c.repeat(n));
+  const blank = `#${"w".repeat(wide + 2)}#`;
+  const rows = [`.${line(wide + 2)}.`, blank];
+  for (const row of icon) rows.push(`#w${row.padEnd(wide, ".").replace(/\./g, "w")}w#`);
+  rows.push(blank, `.${line(half)}www${line(half)}.`, `${dots(half + 1)}#w#${dots(half + 1)}`, `${dots(half + 2)}#${dots(half + 2)}`);
   return rows;
 };
 
@@ -55,7 +59,7 @@ const BUBBLES = {
   question: [["...bbbbb...", "..bb...bb..", ".......bb..", ".....bbb...", ".....bb....", "", ".....bb....", ""]],
   alert: [["....aaa....", "....aaa....", "....aaa....", "....aaa....", ".....a.....", "", "....aaa....", ""]],
   failed: [["..rr...rr..", "...rr.rr...", "....rrr....", "....rrr....", "...rr.rr...", "..rr...rr..", "", ""]],
-  limited: [[".ddddddddd.", ".d.......dd", ".dr......dd", ".dr......dd", ".d.......dd", ".ddddddddd.", "", ""]],
+  limited: [["", "r...r.r...r.r.rrr", "r...r.rr.rr.r..r.", "r...r.r.r.r.r..r.", "r...r.r...r.r..r.", "rrr.r.r...r.r..r.", "", ""]],
   plan: [["..ddddddd..", "..d.....d..", "..dnn.d.d..", "..d.....d..", "..dnn.d.d..", "..d.....d..", "..ddddddd..", ""]],
   done: [["", ".........nn", "........nn.", ".nn....nn..", "..nn..nn...", "...nnnn....", "....nn.....", ""]],
   heart: [
