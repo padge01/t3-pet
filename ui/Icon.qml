@@ -9,6 +9,7 @@ Image {
     property real size: 16
 
     readonly property var paths: ({
+            "zap": "<path d='M13 2 3 14h9l-1 8 10-12h-9l1-8z'/>",
             "check": "<path d='M20 6 9 17l-5-5'/>",
             "checks": "<path d='M18 6 7 17l-5-5'/><path d='m22 10-7.5 7.5L13 16'/>",
             "bell": "<path d='M10.27 21a2 2 0 0 0 3.46 0'/><path d='M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33'/>",

@@ -36,6 +36,7 @@ Singleton {
             size: 4,
             helpers: 3, // how many subagents get a companion of their own, or "all"
             wander: true,
+            duel: true, // Pokémon battle while threads are working
             announce: true,
             pinned: false,
             overFullscreen: true,
@@ -446,7 +447,29 @@ Singleton {
     readonly property var sprite: everyone.find(s => s.id === prefs.companion) || (catsRead && spritesRead && extrasRead ? everyone[0] : null) || null
     readonly property var allHelpers: [...shelf.needs, ...shelf.working].reduce((all, row) => all.concat(row.helpers), [])
     // With only a few Pokémon downloaded there may be none left for the helpers, so the cats join in.
-    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" ? cats : sprites.length < 4 ? [...sprites, ...cats] : sprites).map(s => s.id), prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
+    // While they battle the companion keeps changing, and the helpers should not change along with it.
+    readonly property var cast: Choreo.castHelpers(allHelpers, (sprite?.kind === "cat" ? cats : sprites.length < 4 ? [...sprites, ...cats] : sprites).map(s => s.id), prefs.duel && canBattle ? "" : prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
+
+    // Battles: each win brings a new challenger, from all the Pokémon on this computer.
+    property var battleData: ({}) // type and evolutions of every Pokémon, by number
+    property string challenger: ""
+    property var met: []
+    readonly property bool canBattle: sprites.length > 1 && !!battleData[sprite?.id]
+    readonly property var rival: spriteById(challenger)
+
+    function newChallenger(): void {
+        const others = sprites.filter(s => s.id !== sprite?.id && battleData[s.id]);
+        const fresh = others.filter(s => !met.includes(s.id));
+        const from = fresh.length ? fresh : others;
+        challenger = from[Math.floor(Math.random() * from.length)]?.id ?? "";
+        met = [...met, challenger].slice(-Math.min(40, Math.floor(others.length / 2)));
+    }
+
+    /** What it becomes after a win, or null when it is fully grown. Eevee and the like could become several things. */
+    function evolution(sheet: var): var {
+        const next = (battleData[sheet?.id]?.next ?? []).map(id => spriteById(id)).filter(s => s);
+        return next[Math.floor(Math.random() * next.length)] ?? null;
+    }
 
     function spriteById(id: string): var {
         return [...sprites, ...cats].find(s => s.id === id) || null;
@@ -524,6 +547,10 @@ Singleton {
     FileView {
         path: root.appDir + "/backend/dex.json"
         onLoaded: root.dex = JSON.parse(text())
+    }
+    FileView {
+        path: root.appDir + "/backend/battle.json"
+        onLoaded: root.battleData = JSON.parse(text())
     }
     FileView {
         path: root.appDir + "/emotes/index.json"
