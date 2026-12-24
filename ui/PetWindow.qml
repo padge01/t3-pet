@@ -138,6 +138,7 @@ PanelWindow {
         density: win.devicePixelRatio
         leftRoom: win.home.x - win.edgeX - 30
         rightRoom: win.width - win.home.x - win.edgeX - 30
+        crowded: news.showing
         watched: hovered || (list.shown && !PetState.prefs.pinned) || menu.open || picker.open || computers.open
 
         onMenuRequested: (x, y) => menu.show(win.petMenu(), x, y)
@@ -231,10 +232,10 @@ PanelWindow {
     Announcement {
         id: news
         blocked: list.shown || win.modal
-        // Clear of a rival that is about to go down or gloat. It stays there afterwards, so it never jumps while you read it.
+        // Clear of a rival that is still needed for the ending. It stays there afterwards, so it never jumps while you read it.
         property real rivalEnd: 0
         onShowingChanged: if (showing)
-            rivalEnd = row?.section !== "needs" || ["failed", "limited"].includes(row.need) ? companion.rivalEnd : 0
+            rivalEnd = row?.section !== "needs" || row.need === "failed" ? companion.rivalEnd : 0
         // Past the helpers and badges on the right, or left of the group when the screen ends there.
         readonly property real rightEdge: companion.x + Math.max(companion.groupBox.x + companion.groupBox.width, companion.pillBox.x + companion.pillBox.width, rivalEnd) + 10
         x: Math.round(rightEdge + width < win.width - 10 ? rightEdge : companion.x + Math.min(companion.groupBox.x, rivalEnd) - width - 10)
@@ -356,7 +357,7 @@ PanelWindow {
             });
         items.push(
             "-",
-            ...petToggles.filter(([key]) => key !== "duel" || PetState.isPokemon).map(([key, label, icon]) => ({ label: label, icon: icon, disabled: key === "duel" && !PetState.canBattle, hint: key === "duel" && !PetState.canBattle ? "needs two Pokémon" : "", checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
+            ...petToggles.filter(([key]) => key !== "duel" || PetState.isPokemon).map(([key, label, icon]) => ({ label: label, icon: icon, disabled: key === "duel" && !PetState.canBattle, hint: key === "duel" && !PetState.canBattle ? "needs two Pokémon" : "", checked: () => PetState.prefs[key], run: () => PetState.set(key === "duel" ? { duel: !PetState.prefs.duel, fighter: "" } : { [key]: !PetState.prefs[key] }) })),
             ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: () => Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
             ...(PetState.update ? [{ label: "Update automatically", icon: "download", hint: PetState.version, checked: () => PetState.prefs.autoUpdate, run: () => PetState.set({ autoUpdate: !PetState.prefs.autoUpdate }) }] : []),
             ...(PetState.pats.count ? [{ label: "Clean up after the cow", icon: "brush", hint: PetState.pats.count, run: () => PetState.pats.clear() }] : []),

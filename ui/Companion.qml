@@ -10,6 +10,7 @@ Item {
     property real leftRoom: 200
     property real rightRoom: 200
     property bool watched: false
+    property bool crowded: false // there is a card beside it, where a rival would stand
     property rect area // where on the screen a cow may roam
     property point trip
     property int heading: 0 // -1 or 1 while roaming
@@ -54,6 +55,7 @@ Item {
         return Math.round(value * density) / density;
     }
 
+    property real fullAt: Date.now() + Choreo.digest(Math.random) // when a cow has to go again
     function context(): var {
         const list = PetState.activities;
         return {
@@ -66,11 +68,12 @@ Item {
             watched: watched,
             x: wx,
             range: range,
+            full: Date.now() > fullAt,
             rand: Math.random
         };
     }
 
-    // --- Battles: a rival for as long as threads are working. It goes down when one finishes. ---
+    // --- Battles: one rival after another, for as long as threads are working ---
 
     readonly property bool wantsFight: PetState.canBattle && PetState.prefs.duel && !PetState.prefs.quiet && !dragging && PetState.mood === "working"
     property bool due: false // a rival comes once the companion is done with what it is doing
@@ -101,23 +104,24 @@ Item {
         onTriggered: if (!duel.last)
             duel.leave()
     }
+    // A winner may finish evolving, unless you switch battles off or want it quiet.
+    readonly property bool calledOff: PetState.prefs.quiet || !PetState.prefs.duel
+    onCalledOffChanged: if (calledOff && (duel.last || duel.loser >= 0))
+        duel.settle()
 
     function next(): void {
-        if (duel.round)
+        if (duel.busy)
             return;
         hold.stop();
         walk.stop();
         heading = 0;
         if (dragging || !PetState.sprite)
             return;
-        if (due && !watched) {
+        if (due && !watched && !crowded) {
             // They meet at home.
             queue = wx === 0 ? [] : [{ to: 0, gait: "Run" }];
             if (wx === 0) {
                 due = false;
-                // One that left without a winner comes back for another go.
-                if (duel.beaten || !PetState.rival)
-                    PetState.newChallenger();
                 duel.begin();
             }
         }
@@ -174,7 +178,7 @@ Item {
     }
 
     function react(name: string): void {
-        if (dragging || duel.round)
+        if (dragging || duel.busy)
             return;
         queue = Choreo.reaction(name, Math.random, PetState.sprite?.kind);
         next();
@@ -194,7 +198,7 @@ Item {
     }
 
     function hang(): void {
-        duel.stop();
+        duel.settle();
         hold.stop();
         walk.stop();
         heading = 0;
@@ -205,7 +209,8 @@ Item {
     Connections {
         target: PetState
         property string before: PetState.shownMood
-        property string shownId: PetState.prefs.companion
+        property string shownId: ""
+        Component.onCompleted: shownId = PetState.sprite?.id ?? ""
 
         function onShownMoodChanged(): void {
             const woke = before === "sleep" && PetState.shownMood !== "sleep";
@@ -225,8 +230,10 @@ Item {
         function standDown(): void {
             if (PetState.shownMood !== "needs")
                 return;
-            if (PetState.need === "failed" || PetState.need === "limited")
-                duel.gloat();
+            if (duel.busy && duel.ending)
+                duel.settle();
+            else if (PetState.need === "failed")
+                duel.lose();
             else
                 duel.leave();
         }
@@ -240,8 +247,10 @@ Item {
         }
         function onSpriteChanged(): void {
             // Adding Pokémon reads them all again, which is no reason to stop a fight.
-            if (PetState.sprite?.id !== shownId)
+            if (PetState.sprite?.id !== shownId) {
                 duel.stop();
+                duel.undecided = false;
+            }
             shownId = PetState.sprite?.id ?? "";
             root.restart();
         }
@@ -329,8 +338,9 @@ Item {
         px: PetState.pixel(PetState.rival, root.density)
         density: root.density
         paused: root.watched
-        onRoundChanged: {
-            if (round) {
+        z: glow > 0 ? 1 : 0
+        onBusyChanged: {
+            if (busy) {
                 hold.stop();
                 walk.stop();
                 root.queue = [];
@@ -339,26 +349,28 @@ Item {
                 root.restart();
             }
         }
-        onWon: root.react("finished")
-        // After a win it gets some time to itself. Anyone who left without one comes back sooner.
+        // The winner gets some time to itself. A rival that had to leave comes back sooner.
         onActiveChanged: if (!active)
-            root.meet(beaten ? Choreo.lull(Math.random) : 2000)
+            root.meet(undecided ? 2000 : Choreo.lull(Math.random))
     }
 
     Figure {
         id: sprite
         x: root.snap(root.wx + duel.leaderLunge)
         visible: PetState.sprite !== null
-        sheet: PetState.sprite
+        opacity: duel.loser === 0 ? duel.loserFade : 1
+        sheet: duel.leaderForm ?? PetState.sprite
         folder: PetState.spriteDir
-        px: root.px
+        px: duel.leaderForm ? PetState.pixel(duel.leaderForm, root.density) : root.px
         // It lands behind the back feet, in the frame where it reaches the ground.
-        onFrameChanged: if (anim === "Poop" && frame === 18)
-            PetState.dropPat(root.x + root.wx - 12 * side * root.px, root.y - 1.3 * root.px, root.px)
+        onFrameChanged: if (anim === "Poop" && frame === 18) {
+            root.fullAt = Date.now() + Choreo.digest(Math.random);
+            PetState.dropPat(root.x + root.wx - 12 * side * root.px, root.y - 1.3 * root.px, root.px);
+        }
         onFinished: {
             if (root.dragging)
                 return;
-            if (duel.round) {
+            if (duel.busy) {
                 duel.rested(0);
                 return;
             }

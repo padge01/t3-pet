@@ -36,7 +36,8 @@ Singleton {
             size: 4,
             helpers: 3, // how many subagents get a companion of their own, or "all"
             wander: true,
-            duel: false, // Pokémon spar while threads are working
+            duel: false, // Pokémon battle while threads are working
+            fighter: "", // the one that won the last battle, when it is not the companion you chose
             announce: true,
             pinned: false,
             overFullscreen: true,
@@ -337,7 +338,7 @@ Singleton {
     // The pet is gone for a second or two while it changes over, so it waits until you have left it alone for a minute.
     Timer {
         interval: 60000
-        running: !!root.update?.auto && root.prefs.autoUpdate && !root.inUse && !root.carrying && !root.fetching && !root.pairing && !root.updating
+        running: !!root.update?.auto && root.prefs.autoUpdate && !root.inUse && !root.carrying && !root.fetching && !root.preparing && !root.pairing && !root.updating
         onTriggered: root.installUpdate(false)
     }
 
@@ -471,28 +472,54 @@ Singleton {
     property string fetching: ""
 
     // Until every list has been read, wait for the chosen one rather than flash another companion.
-    readonly property var sprite: everyone.find(s => s.id === prefs.companion) || (catsRead && spritesRead && extrasRead ? everyone[0] : null) || null
+    readonly property var sprite: (prefs.duel && prefs.fighter ? everyone.find(s => s.id === prefs.fighter) : null) || everyone.find(s => s.id === prefs.companion) || (catsRead && spritesRead && extrasRead ? everyone[0] : null) || null
     readonly property var allHelpers: [...shelf.needs, ...shelf.working].reduce((all, row) => all.concat(row.helpers), [])
     readonly property var onlyCats: cats.filter(c => c.kind === "cat")
     // A cow brings calves. With only a few Pokémon downloaded there may be none left for the helpers, so the cats join in.
     readonly property var helperArt: sprite?.kind === "cow" ? [sprite] : sprite?.kind === "cat" ? onlyCats : sprites.length < 4 ? [...sprites, ...onlyCats] : sprites
-    readonly property var cast: Choreo.castHelpers(allHelpers, helperArt.map(s => s.id), sprite?.kind === "cow" ? "" : prefs.companion, prefs.helpers === "all" ? Infinity : prefs.helpers)
+    readonly property var cast: Choreo.castHelpers(allHelpers, helperArt.map(s => s.id), sprite?.kind === "cow" ? "" : sprite?.id ?? "", prefs.helpers === "all" ? Infinity : prefs.helpers)
 
-    // Battles: a rival from the Pokémon on this computer, until it is beaten.
-    property var types: ({}) // of every Pokémon, by number
+    // Battles, against the other Pokémon on this computer. Whoever won the last one stands in for your companion while they are on.
+    property var battles: ({ pokemon: {} }) // which type beats which, and the types, stats, moves and evolutions of every Pokémon
     property string challenger: ""
     property var met: []
-    readonly property bool isPokemon: !!types[sprite?.id]
+    readonly property bool isPokemon: !!battles.pokemon[sprite?.id]
     readonly property bool canBattle: isPokemon && sprites.length > 1
     readonly property var rival: challenger === sprite?.id ? null : spriteById(challenger)
 
     function newChallenger(): void {
-        const others = sprites.filter(s => s.id !== sprite?.id && types[s.id]);
+        const others = sprites.filter(s => s.id !== sprite?.id && battles.pokemon[s.id]);
         // Preferably one you have not just seen, and that does not look like a subagent.
         const fresh = others.filter(s => !met.includes(s.id) && !cast.some(c => c.sprite === s.id));
         const from = fresh.length ? fresh : others;
         challenger = from[Math.floor(Math.random() * from.length)]?.id ?? "";
         met = [...met, challenger].slice(-Math.min(40, Math.floor(others.length / 2)));
+    }
+
+    /** What it would become, or "" when it is fully grown. Eevee and the like could become several things. */
+    function evolutionOf(id: string): string {
+        const next = battles.pokemon[id]?.next ?? [];
+        return next[Math.floor(Math.random() * next.length)] ?? "";
+    }
+
+    function standIn(id: string): void {
+        if (prefs.duel)
+            set({ fighter: id === prefs.companion ? "" : id });
+    }
+
+    /** Fetches what they may evolve into, so it is here by the time one of them wins. Without a connection it just stays as it is. */
+    property bool preparing: false
+    property var asked: ({})
+    function prepare(ids: var): void {
+        const missing = ids.filter(id => id && !asked[id] && !spriteById(id));
+        if (preparing || fetching || !missing.length)
+            return;
+        asked = Object.assign({}, asked, ...missing.map(id => ({ [id]: true })));
+        preparing = true;
+        backend(["add", ...missing], () => {
+            preparing = false;
+            spriteIndex.reload();
+        });
     }
 
     function spriteById(id: string): var {
@@ -542,7 +569,8 @@ Singleton {
                 say(/needs Git/.test(err) ? err.trim() : "That could not be downloaded. Check your connection.");
             else if (pick)
                 set({
-                    companion: pick
+                    companion: pick,
+                    fighter: ""
                 });
             fetching = "";
         });
@@ -577,8 +605,8 @@ Singleton {
         onLoaded: root.dex = JSON.parse(text())
     }
     FileView {
-        path: root.appDir + "/backend/types.json"
-        onLoaded: root.types = JSON.parse(text())
+        path: root.appDir + "/backend/battle.json"
+        onLoaded: root.battles = JSON.parse(text())
     }
     FileView {
         path: root.appDir + "/emotes/index.json"

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { ACTIVITIES, NEED_EMOTE, castHelpers, helperPlaces, helperPlan, plan, reaction, resolveAnim, battlePose, battleTime } from "../ui/choreo.mjs";
+import { ACTIVITIES, NEED_EMOTE, castHelpers, digest, helperPlaces, helperPlan, plan, reaction, resolveAnim, battlePose, battleTime } from "../ui/choreo.mjs";
 
 const emotes = JSON.parse(fs.readFileSync(new URL("../emotes/index.json", import.meta.url)));
 let seed = 7;
@@ -61,6 +61,15 @@ test("helpers get different Pokémon, never the leader, and keep them", () => {
   assert.ok(!cast.some((c) => c.sprite === "0001"));
   assert.deepEqual(castHelpers(helpers, ids, "0001"), cast);
   assert.deepEqual(castHelpers(helpers, ["0001"], "0001"), []);
+});
+
+test("helpers keep their looks when companions come and go", () => {
+  const helpers = ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, activity: "command" }));
+  const ids = Array.from({ length: 30 }, (_, i) => String(i).padStart(4, "0"));
+  const looks = (list, leader) => castHelpers(helpers, list, leader, 6).map((c) => c.sprite);
+  const before = looks(ids, "0001");
+  assert.ok(looks([...ids, "0101", "0102"], "0001").filter((id, i) => id !== before[i]).length <= 2);
+  assert.ok(looks(ids, "0002").filter((id, i) => id !== before[i]).length <= 2);
 });
 
 test("you choose how many helpers get a companion", () => {
@@ -182,7 +191,7 @@ test("the cow only uses moves that are drawn, and every sheet is in the folder",
     assert.ok(steps.length);
     steps.forEach((step) => used.add(step.roam ? step.gait || "Walk" : step.anim));
   };
-  for (const ctx of situations) for (let i = 0; i < 100; i++) note(plan({ ...ctx, kind: "cow" }));
+  for (const ctx of situations) for (let i = 0; i < 100; i++) note(plan({ ...ctx, kind: "cow", full: i % 2 === 0 }));
   for (const name of ["finished", "petted", "dropped", "woke"]) for (let i = 0; i < 20; i++) note(reaction(name, rand, "cow"));
   for (const activity of ["asking", "waiting", "editing"]) for (let i = 0; i < 50; i++) note(helperPlan({ ...base, kind: "cow", activity }));
   assert.ok(used.has("Poop"));
@@ -192,6 +201,15 @@ test("the cow only uses moves that are drawn, and every sheet is in the folder",
     assert.equal(clip.fw * clip.dur.length, clip.w);
   }
   assert.ok(fs.existsSync(new URL("../pets/cow-1/Pat.png", import.meta.url)));
+});
+
+test("the cow only goes when it is time, never while it needs you or sleeps", () => {
+  const goes = (ctx) => Array.from({ length: 200 }, () => plan({ ...ctx, kind: "cow" })).flat().some((step) => step.anim === "Poop");
+  for (const ctx of situations) assert.ok(!goes(ctx), `${ctx.mood} ${ctx.activity}`);
+  assert.ok(goes({ ...base, mood: "working", full: true }));
+  for (const ctx of situations) if (ctx.mood === "needs" || ctx.mood === "sleep") assert.ok(!goes({ ...ctx, full: true }), ctx.mood);
+  for (const name of ["finished", "petted", "dropped", "woke"]) for (let i = 0; i < 50; i++) assert.ok(!reaction(name, rand, "cow").some((step) => step.anim === "Poop"));
+  for (let i = 0; i < 100; i++) assert.ok(digest(rand) >= 300000 && digest(rand) <= 600000);
 });
 
 test("the cow stays put when it may not walk around, is watched, or needs you", () => {

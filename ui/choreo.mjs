@@ -142,13 +142,13 @@ const PROFILES = {
   },
 };
 
-// A cow wanders all over the screen and leaves a trail.
+// A cow wanders all over the screen. Now and then, when ctx.full says it is time, it leaves something behind.
 const roam = (ctx, gait = "") => (ctx.wander ? [{ roam: true, gait, emote: "" }] : [act("Nod", { hold: 600 })]);
 const poop = () => act("Poop", { hold: 500 });
 const graze = (loops, emote = "") => act("Eat", { loops, hold: 0, emote });
 const outing = (ctx, emote = "") => {
   const what = ctx.rand();
-  const stop = what < 0.8 ? [poop()] : what < 0.92 ? [graze(3, emote)] : [act("Meow", { hold: 300, emote })];
+  const stop = ctx.full ? [poop()] : what < 0.6 ? [graze(3, emote)] : what < 0.85 ? [act("Nod", { loops: 2, hold: 600, emote })] : [act("Meow", { hold: 300, emote })];
   return [...roam(ctx, ctx.rand() < 0.15 ? "Run" : ""), ...stop];
 };
 PROFILES.cow = Object.assign({}, PROFILES.default, {
@@ -159,7 +159,7 @@ PROFILES.cow = Object.assign({}, PROFILES.default, {
   }),
   work: {
     thinking: (ctx) => [graze(1, "dots"), ...outing(ctx, "dots")],
-    command: (ctx) => [...roam(ctx, "Run"), poop(), act("Meow", { emote: "command" })],
+    command: (ctx) => [...roam(ctx, "Run"), act("Meow", { emote: "command" })],
     editing: (ctx) => [act("Nod", { loops: 2, emote: "editing" }), ...outing(ctx, "editing")],
     searching: (ctx) => [act("Nod", { emote: "searching" }), ...outing(ctx, "searching")],
     writing: (ctx) => [act("Meow", { emote: "writing" }), ...outing(ctx, "writing")],
@@ -173,7 +173,7 @@ PROFILES.cow = Object.assign({}, PROFILES.default, {
   reactions: {
     finished: () => [act("Hop", { loops: 2, emote: "sparkle" }), act("Pose", { emote: "sparkle" })],
     petted: (rand) => [act(rand() < 0.5 ? "Pose" : "Meow", { hold: 200, emote: "heart" })],
-    dropped: () => [act("Hop"), poop()],
+    dropped: () => [act("Hop")],
     woke: () => [act("Wake", { hold: 200 })],
   },
   helper: (ctx) => {
@@ -227,18 +227,35 @@ export function helperPlan(ctx) {
   return p.helper(ctx, p.side(ctx));
 }
 
-/** Gives each helper its own companion for as long as it runs. With more helpers than companions, some look alike. */
+const hashOf = (text) => {
+  let hash = 0;
+  for (const ch of text) hash = (Math.imul(hash, 31) + ch.codePointAt(0)) >>> 0;
+  return hash;
+};
+const mix = (a, b) => {
+  let x = Math.imul(a ^ b, 0x9e3779b1);
+  x = Math.imul(x ^ (x >>> 15), 0x85ebca6b);
+  return (x ^ (x >>> 13)) >>> 0;
+};
+
+/**
+ * Gives each helper its own companion for as long as it runs. With more helpers than companions, some look alike.
+ * Each takes the one that suits it best, so a companion more or less leaves the others who they are.
+ */
 export function castHelpers(helpers, spriteIds, leaderId, limit = 3) {
-  const pool = spriteIds.filter((id) => id !== leaderId);
+  const pool = spriteIds.filter((id) => id !== leaderId).map((id) => ({ id, hash: hashOf(id) }));
   const taken = new Set();
   return (pool.length ? helpers.slice(0, limit) : []).map((helper) => {
     if (taken.size === pool.length) taken.clear();
-    let hash = 0;
-    for (const ch of helper.id) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-    let index = hash % pool.length;
-    while (taken.has(index)) index = (index + 1) % pool.length;
-    taken.add(index);
-    return { id: helper.id, sprite: pool[index], activity: helper.activity };
+    const own = hashOf(helper.id);
+    let best = null;
+    let most = -1;
+    for (const { id, hash } of pool) {
+      const suits = mix(own, hash);
+      if (suits > most && !taken.has(id)) [best, most] = [id, suits];
+    }
+    taken.add(best);
+    return { id: helper.id, sprite: best, activity: helper.activity };
   });
 }
 
@@ -263,20 +280,8 @@ export function helperPlaces(count, spacing, leftRoom, rightRoom, leftFrom = 0, 
 
 // --- Battles: a rival spars with the companion for as long as a thread works ---
 
-/** One round, as blows: who strikes (0 the companion, 1 the rival), from afar or up close, and what health is left after it. */
-export function spar(rand) {
-  const health = [1, 1];
-  const blows = [];
-  const count = 3 + Math.floor(rand() * 3);
-  while (blows.length < count) {
-    const [before, last] = [blows[blows.length - 2]?.by, blows[blows.length - 1]?.by];
-    const by = last !== undefined && last === before ? 1 - last : rand() < 0.5 ? 0 : 1;
-    // Nobody goes down here. That takes a thread finishing.
-    health[1 - by] = Math.max(0.25, health[1 - by] - 0.14 - 0.16 * rand());
-    blows.push({ by, ranged: rand() < 0.7, health: health.slice() });
-  }
-  return blows;
-}
+/** How long before a cow has to go again: five to ten minutes. */
+export const digest = (rand) => 300000 + 300000 * rand();
 
 /** How long they catch their breath between rounds, and how long before the next rival after a win. */
 export const breather = (rand) => 12000 + 13000 * rand();

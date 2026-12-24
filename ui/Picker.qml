@@ -64,7 +64,8 @@ Item {
             PetState.fetch([companion.id], companion.id);
         else
             PetState.set({
-                companion: companion.id
+                companion: companion.id,
+                fighter: ""
             });
     }
 
@@ -300,7 +301,7 @@ Item {
         id: cell
         required property var modelData
         readonly property bool missing: modelData.missing === true
-        readonly property bool chosen: modelData.id === PetState.prefs.companion
+        readonly property bool chosen: modelData.id === PetState.sprite?.id
         readonly property bool lit: area.containsMouse
         readonly property var body: PetState.bodyOf(modelData)
         width: root.cellWidth
