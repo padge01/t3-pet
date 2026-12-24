@@ -265,6 +265,7 @@ PanelWindow {
 
     readonly property var petToggles: [
         ["wander", "Walk around while working", "walk"],
+        ["duel", "Battle while working", "zap"],
         ["announce", "Announce finished threads", "speech"],
         ["pinned", "Keep the list open", "pin"],
         ["overFullscreen", "Show over full-screen apps", "expand"],
@@ -300,7 +301,7 @@ PanelWindow {
             });
         items.push(
             "-",
-            ...petToggles.map(([key, label, icon]) => ({ label: label, icon: icon, checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
+            ...petToggles.filter(([key]) => key !== "duel" || PetState.canBattle).map(([key, label, icon]) => ({ label: label, icon: icon, checked: () => PetState.prefs[key], run: () => PetState.set({ [key]: !PetState.prefs[key] }) })),
             ...(PetState.inQuickshell ? [] : [{ label: "Start when you log in", icon: "login", checked: () => Quickshell.startsAtLogin, run: () => Quickshell.startsAtLogin = !Quickshell.startsAtLogin }]),
             "-",
             { label: "Quit", icon: "power", run: () => Qt.quit() }

@@ -6,6 +6,10 @@ import "choreo.mjs" as Choreo
 Item {
     id: root
 
+    // Without a size, effects see nothing to copy.
+    width: 1
+    height: 1
+
     property var sheet: null
     property string folder: ""
     property real px: 4 // size of one sprite pixel
@@ -108,11 +112,11 @@ Item {
         visible: root.clip_ !== null
         clip: true
         transform: Scale {
-            origin.x: root.clip_ ? root.clip_.feet[root.row][0] * root.px : 0
+            origin.x: root.clip_ ? (root.clip_.feet[root.row] ?? root.clip_.feet[0])[0] * root.px : 0
             xScale: root.side
         }
-        x: root.clip_ ? -root.clip_.feet[root.row][0] * root.px : 0
-        y: root.clip_ ? -root.clip_.feet[root.row][1] * root.px : 0
+        x: root.clip_ ? -(root.clip_.feet[root.row] ?? root.clip_.feet[0])[0] * root.px : 0
+        y: root.clip_ ? -(root.clip_.feet[root.row] ?? root.clip_.feet[0])[1] * root.px : 0
         width: root.clip_ ? root.clip_.fw * root.px : 0
         height: root.clip_ ? root.clip_.fh * root.px : 0
 

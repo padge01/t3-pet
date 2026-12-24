@@ -23,11 +23,12 @@ Item {
     // The helpers with their places, together, so each one appears where it belongs.
     readonly property var team: {
         const stroll = PetState.prefs.wander ? range : 0;
-        const places = Choreo.helperPlaces(PetState.cast.length, spacing, leftRoom - stroll, rightRoom - stroll);
+        // During a battle the rival has one side to itself.
+        const places = Choreo.helperPlaces(PetState.cast.length, spacing, duel.active && duel.place < 0 ? 0 : leftRoom - stroll, duel.active && duel.place > 0 ? 0 : rightRoom - stroll);
         return PetState.cast.map((c, i) => Object.assign({ place: places[i] }, c));
     }
     readonly property var groupBox: {
-        const places = PetState.prefs.quiet || dragging ? [] : team.map(c => c.place);
+        const places = PetState.prefs.quiet || dragging ? [] : [...team.map(c => c.place), ...(duel.active ? [duel.place] : [])];
         const left = -Math.min(0, ...places);
         const right = Math.max(0, ...places);
         return Qt.rect(hitBox.x - left, hitBox.y, hitBox.width + left + right, hitBox.height);
@@ -65,11 +66,62 @@ Item {
         };
     }
 
+    // --- Battles: one challenger after another, for as long as threads are working ---
+
+    readonly property bool wantsFight: PetState.canBattle && PetState.prefs.duel && !PetState.prefs.quiet && !dragging && PetState.counts.working > 0
+    property bool fighting: false
+    // Wait a moment, because one run often follows straight after another.
+    onWantsFightChanged: verdict.restart()
+    Timer {
+        id: verdict
+        interval: 700
+        onTriggered: {
+            if (root.fighting === root.wantsFight)
+                return;
+            root.fighting = root.wantsFight;
+            if (root.fighting) {
+                root.restart();
+            } else if (PetState.counts.working > 0 || PetState.mood === "needs" || !duel.ending) {
+                // Nothing left to fight for: a fight that is still going on ends without a winner.
+                const cheer = duel.active && PetState.mood === "unread";
+                root.breakUp();
+                root.restart();
+                if (cheer)
+                    root.react("finished");
+            }
+            // Otherwise the winner gets to finish evolving.
+        }
+    }
+
+    /** Ends the battle at once. Whoever had already won is still the winner. */
+    function breakUp(): void {
+        const pet = duel.prize;
+        duel.stop();
+        if (pet && pet !== PetState.prefs.companion)
+            PetState.set({ companion: pet });
+    }
+
     function next(): void {
+        if (duel.active)
+            return;
         hold.stop();
         walk.stop();
         if (dragging || !PetState.sprite)
             return;
+        if (fighting && wantsFight) {
+            emote = "";
+            queue = [];
+            if (wx === 0) {
+                PetState.newChallenger();
+                duel.begin();
+            } else {
+                step = { to: 0, gait: "Run" };
+                target = 0;
+                sprite.play("Run", wx > 0 ? Choreo.LEFT : Choreo.RIGHT, -1);
+                walk.start();
+            }
+            return;
+        }
         if (!queue.length) {
             beat++;
             queue = Choreo.plan(context());
@@ -94,7 +146,7 @@ Item {
     }
 
     function react(name: string): void {
-        if (dragging)
+        if (dragging || duel.active)
             return;
         queue = Choreo.reaction(name, Math.random, PetState.sprite?.kind);
         next();
@@ -114,6 +166,8 @@ Item {
     }
 
     function hang(): void {
+        fighting = false;
+        breakUp();
         hold.stop();
         walk.stop();
         wx = 0;
@@ -123,6 +177,7 @@ Item {
     Connections {
         target: PetState
         property string before: PetState.shownMood
+        property string shownId: PetState.prefs.companion
 
         function onShownMoodChanged(): void {
             const woke = before === "sleep" && PetState.shownMood !== "sleep";
@@ -141,6 +196,10 @@ Item {
                 root.react("finished");
         }
         function onSpriteChanged(): void {
+            // Adding Pokémon reads them all again, which is no reason to stop a fight.
+            if (PetState.sprite?.id !== shownId)
+                duel.stop();
+            shownId = PetState.sprite?.id ?? "";
             root.restart();
         }
     }
@@ -202,16 +261,35 @@ Item {
         }
     }
 
+    Duel {
+        id: duel
+        z: glow > 0 ? 1 : 0
+        readonly property var rivalBody: PetState.bodyOf(PetState.rival)
+        // Beside the companion, on the right when there is room.
+        readonly property real distance: ((root.body.r - root.body.l) * root.px + (rivalBody.r - rivalBody.l) * px) / 2 + 100
+        place: root.rightRoom >= distance || root.rightRoom >= root.leftRoom ? Math.min(distance, root.rightRoom) : -Math.min(distance, root.leftRoom)
+        leader: sprite
+        sheet: PetState.rival
+        px: PetState.pixel(PetState.rival, root.density)
+        density: root.density
+        onOver: root.restart()
+    }
+
     Figure {
         id: sprite
-        x: root.snap(root.wx)
+        x: root.snap(root.wx + duel.leaderLunge)
         visible: PetState.sprite !== null
-        sheet: PetState.sprite
+        opacity: duel.loser === 0 ? duel.loserFade : 1
+        sheet: duel.leaderForm ?? PetState.sprite
         folder: PetState.spriteDir
-        px: root.px
+        px: duel.leaderForm ? PetState.pixel(duel.leaderForm, root.density) : root.px
         onFinished: {
             if (root.dragging)
                 return;
+            if (duel.active) {
+                duel.rested(0);
+                return;
+            }
             rest();
             root.rest();
         }
